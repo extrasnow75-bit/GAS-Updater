@@ -21,6 +21,10 @@ export interface RunSummary {
   practice?: boolean
   /** After a practice run: offers the real update as the main next step. */
   onUpdateForReal?: () => void
+  /** After a real update: puts every updated document back from the backup this update made. */
+  onUndo?: () => void
+  /** Practice undo: offers the real undo as the main next step. */
+  onUndoForReal?: () => void
 }
 
 const COLOUR = { success: 'text-green-400', error: 'text-red-400', warning: 'text-amber-400', info: 'text-gray-300' }
@@ -103,6 +107,11 @@ export function RunPanel({ title, summary, lines, onClear }: { title: string; su
 
         {summary.done && summary.exportRows && (
           <div className="mt-4 pt-4 border-t border-gray-100 flex flex-wrap gap-2">
+            {summary.onUndoForReal && (
+              <button type="button" onClick={summary.onUndoForReal} className={`w-full py-2.5 rounded-xl bg-[#0033a0] text-white font-black text-sm hover:bg-[#002d8f] ${FOCUS_RING}`}>
+                Undo for real…
+              </button>
+            )}
             {summary.practice && summary.onUpdateForReal && (
               <button type="button" onClick={summary.onUpdateForReal} className={`w-full py-2.5 rounded-xl bg-[#0033a0] text-white font-black text-sm hover:bg-[#002d8f] ${FOCUS_RING}`}>
                 Update for real…
@@ -112,6 +121,12 @@ export function RunPanel({ title, summary, lines, onClear }: { title: string; su
               Copy results
             </button>
             {exportBtn}
+            {summary.onUndo && (
+              <button type="button" onClick={summary.onUndo} className={`w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border-2 border-gray-500 text-gray-800 font-black text-sm hover:bg-gray-50 ${FOCUS_RING}`}>
+                Undo from backup
+                <span className="font-normal text-gray-600">(puts every updated document back as it was)</span>
+              </button>
+            )}
             <p className="w-full text-xs text-gray-600">
               {summary.practice
                 ? 'This was a practice run: nothing was changed. You can still copy or export what would have happened.'

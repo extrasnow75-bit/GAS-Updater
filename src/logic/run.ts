@@ -235,3 +235,65 @@ export function parsePasted(text: string): { ok: string[]; bad: string[] } {
   }
   return { ok: [...new Set(ok)], bad }
 }
+
+// ── Undo from backup ────────────────────────────────────────────────────────
+
+/** A saved copy of a document's whole script, taken just before something changed it. */
+export interface Backup {
+  id: string
+  docId: string
+  when: Date
+  /** Why it was taken: before an update, or before an undo. */
+  reason: 'update' | 'undo'
+  files: FileSet
+}
+
+export function backupLabel(b: Backup, docName: string): string {
+  return backupName(docName, b.when)
+}
+
+export interface UndoChange {
+  f: string
+  what: 'back' | 'removed' | 'restored'
+  stamp: string
+}
+
+/** What putting a backup back would change, file by file. Unchanged files are left out. */
+export function undoChanges(current: FileSet, backup: FileSet): UndoChange[] {
+  const out: UndoChange[] = []
+  for (const f of new Set([...Object.keys(backup), ...Object.keys(current)])) {
+    const c = current[f]
+    const b = backup[f]
+    if (b && c && b.v === c.v) continue
+    if (b && c) out.push({ f, what: 'back', stamp: b.s })
+    else if (b) out.push({ f, what: 'restored', stamp: b.s })
+    else if (c) out.push({ f, what: 'removed', stamp: c.s })
+  }
+  return out
+}
+
+export function describeUndoChange(c: UndoChange): string {
+  const when = c.stamp ? `last updated ${c.stamp}` : 'no date stamp'
+  if (c.what === 'back') return `${c.f} goes back to the backup's version (${when})`
+  if (c.what === 'restored') return `${c.f} is put back (${when})`
+  return `${c.f} is removed (it was not in the backup)`
+}
+
+export function undoLines(items: { name: string; backup: Backup; changes: UndoChange[] }[], practice: boolean, now = new Date()): Line[] {
+  const ts = clock(now)
+  const L: Line[] = [{ ts, msg: `${practice ? 'Practice run: nothing will be changed. ' : ''}Undo from backup: ${plural(items.length, 'document')}…`, kind: 'info' }]
+  let n = 0
+  for (const it of items) {
+    L.push({ ts, msg: `Undoing "${it.name}" from "${backupName(it.name, it.backup.when)}"…`, kind: 'info' })
+    if (!it.changes.length) {
+      L.push({ ts: '', msg: 'Nothing to undo: the script already matches this backup.', kind: 'info' })
+      continue
+    }
+    n++
+    L.push({ ts: '', msg: `Current script ${practice ? 'would be ' : ''}saved first: "${backupName(it.name, now)}"`, kind: 'info' })
+    for (const c of it.changes) L.push({ ts: '', msg: `✓ ${describeUndoChange(c)}`, kind: 'success' })
+    L.push({ ts, msg: practice ? `✓ "${it.name}" practice run finished: ${plural(it.changes.length, 'file')} would change` : `✓ "${it.name}" put back as it was on ${localStamp(it.backup.when)}, checked against the backup`, kind: 'success' })
+  }
+  L.push({ ts, msg: practice ? `Practice run: ${plural(n, 'document')} would be put back. Nothing was changed.` : `${plural(n, 'document')} put back from backup.`, kind: 'success' })
+  return L
+}

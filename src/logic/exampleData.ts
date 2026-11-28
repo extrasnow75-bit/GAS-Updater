@@ -89,3 +89,19 @@ export const QUIZ_FORMATTER = {
   ready: false,
 }
 export const BACKUP_FOLDER_URL = 'https://drive.google.com/drive/folders/1F4ixX07w9DEl9qOyLopGjYYKHLPULdbL'
+
+/** Older backups already in the script backups folder, so "Undo from backup" has something to show. */
+export function exampleBackups(docs: ExampleDoc[]): { id: string; docId: string; when: Date; reason: 'update'; files: FileSet }[] {
+  const out: { id: string; docId: string; when: Date; reason: 'update'; files: FileSet }[] = []
+  for (const d of docs) {
+    if (!d.files || d.type !== 'Blueprint') continue
+    out.push({
+      id: `${d.id}-2026-11-20`,
+      docId: d.id,
+      when: new Date(2026, 10, 20, 10, 2),
+      reason: 'update',
+      files: { ...d.files, 'Code5.gs': { s: '2026-08-01 08:00 MDT', v: 'older5' }, 'Sidebar5.html': { s: '2026-08-01 08:00 MDT', v: 'older5' } },
+    })
+  }
+  return out
+}

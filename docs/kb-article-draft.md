@@ -137,7 +137,7 @@ The **Update Timeline** shows one line per file per document: updated, added, re
 
 * **Copy results** copies a table (one row per file per document) that pastes into any Google Sheet or Doc.
 * **Export to Google Sheet** adds a tab with the same table to the update history sheet. ⏳ In the test build this shows a preview instead.
-* **Open the update history** and **Open backup** links take you to the sheet and the backups.
+* **Open the update history** and **Open backup** links take you to the sheet and the backups. **Undo from backup** puts the updated documents back as they were (see below).
 
 If permissions change (for example, a tool now needs Google Sheets access), the app warns you before updating: people who open that blueprint will be asked by Google to allow the new access the next time they use the Blueprint Tools menu.
 
@@ -147,7 +147,6 @@ If permissions change (for example, a tool now needs Google Sheets access), the 
 * Delete documents, or touch documents you did not tick.
 * Update quizzes. ⏳ Not until the quiz questions template has a script and a Quiz Repo exists.
 * Add a script to a document that has none.
-* Undo an update with one click. ⏳ A **Restore from backup** button is planned; until then, see **Putting a backup back** below.
 
 # **📋How To Use It**
 
@@ -164,13 +163,16 @@ If permissions change (for example, a tool now needs Google Sheets access), the 
 
 Every file in the app has an **Open ↗** link that opens it in your web browser, so you can make sure it is the right document. Opening a link never ticks or changes anything.
 
-# **♻️Putting A Backup Back**
+# **↩️Undo From Backup**
 
-⏳ Until the **Restore from backup** button exists:
+Every real update saves each document's current script to the script backups folder first. **Undo from backup** puts it back:
 
-1. Open the [script backups folder](https://drive.google.com/drive/folders/1F4ixX07w9DEl9qOyLopGjYYKHLPULdbL) and find the document's backup by name and time.
-2. Open the document, then **Extensions → Apps Script**.
-3. Replace each file's contents with the version from the backup, and save.
+* **Undo a whole update:** after a real update, click **Undo from backup** in the results. Every document that update changed goes back to the backup that update made.
+* **Undo one document, from any backup:** click **Undo from backup…** beside a blueprint's **Open** link and choose a backup (newest first). This lets you go back further than the last update.
+
+Before anything changes, the dialog lists what will happen, file by file. Practice run is on by default; a real undo turns the dialog red and asks you to tick **I understand**. The app saves the current script before undoing, so an undo can itself be undone. Undos appear in the Undo Timeline and the update history like updates.
+
+If the backup has older permissions (`appsscript.json`), they go back too, and any tool that needed the newer permissions stops working until the document is updated again.
 
 # **🔧Troubleshooting**
 

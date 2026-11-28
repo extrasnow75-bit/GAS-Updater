@@ -110,3 +110,16 @@ describe('permissions', () => {
     expect(permDiff(DOCS.find((d) => d.id === 'biol')!.files!, REPOS)).toBe('Experimental Repo adds Google Sheets')
   })
 })
+
+import { undoChanges } from './run'
+
+describe('undo from backup', () => {
+  it('lists only the files that would change, and says how', () => {
+    const cur = DOCS.find((d) => d.id === 'biol')!.files!
+    const after = plan(cur, REPOS, main)
+    const updated = Object.fromEntries(after.map((r) => [r.f, (r.src === 'main' ? REPOS.main : cur)[r.f] ?? cur[r.f]]))
+    const changes = undoChanges(updated, cur)
+    expect(changes.map((c) => `${c.f}:${c.what}`).sort()).toEqual(['Code2.gs:back', 'Code8.gs:back', 'Code9.gs:removed', 'Sidebar8.html:back', 'Sidebar9.html:removed'])
+    expect(undoChanges(cur, cur)).toEqual([])
+  })
+})

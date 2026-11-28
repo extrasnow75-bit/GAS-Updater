@@ -10,8 +10,9 @@ import { ConfirmDialog } from './components/ConfirmDialog'
 import { Modal } from './components/Modal'
 import { QuizTab } from './components/QuizTab'
 import { ScriptsCard } from './components/ScriptsCard'
+import { UndoDialog, type UndoItem } from './components/UndoDialog'
 import { AccountBadge, ActionButton, FOCUS_RING, OpenLink, PILL, Pill } from './components/ui'
-import { ACCOUNTS, BACKUP_URL, DOCS, QUIZ_FORMATTER, REPOS } from './logic/exampleData'
+import { ACCOUNTS, BACKUP_URL, DOCS, QUIZ_FORMATTER, REPOS, exampleBackups } from './logic/exampleData'
 import { DEFAULT_CHOICE, REPO_KEYS, REPO_NAME, type DocChoice, type FileSet, type RepoKey } from './logic/compare'
 import {
   checkCounts,
@@ -23,6 +24,11 @@ import {
   outcomeFor,
   parsePasted,
   updateLines,
+  undoChanges,
+  undoLines,
+  backupName,
+  localStamp,
+  type Backup,
   type Line,
   type ListDoc,
   type UpdateOutcome,
@@ -51,9 +57,10 @@ const PICK_TITLE: Record<SetupField, string> = {
   quizTemplate: 'Choose the quiz questions template',
 }
 
-type Mode = 'none' | 'check' | 'update'
+type Mode = 'none' | 'check' | 'update' | 'undo'
 interface CheckRun { ids: string[]; compared: RepoKey[] }
-interface UpdateRun { ids: string[]; outcomes: Map<string, UpdateOutcome>; practice: boolean; when: Date }
+interface UpdateRun { ids: string[]; outcomes: Map<string, UpdateOutcome>; practice: boolean; when: Date; backupIds: Record<string, string> }
+interface UndoRun { items: { docId: string; backupId: string; changes: number }[]; practice: boolean; when: Date }
 
 /** The account button in the ribbon: a simple disclosure (not an application menu). */
 function AccountMenu({ setup, onSwitch }: { setup: SetupState; onSwitch(k: 'GS' | 'EX'): void }) {
@@ -132,6 +139,9 @@ export default function App() {
   const [now, setNow] = useState(Date.now())
   const [checkRun, setCheckRun] = useState<CheckRun | null>(null)
   const [updateRun, setUpdateRun] = useState<UpdateRun | null>(null)
+  const [backups, setBackups] = useState<Backup[]>(() => exampleBackups(DOCS))
+  const [undoReq, setUndoReq] = useState<UndoItem[] | null>(null)
+  const [undoRun, setUndoRun] = useState<UndoRun | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const [pasted, setPasted] = useState('')
@@ -169,7 +179,7 @@ export default function App() {
 
   // When a real update finishes, the example documents take on their new scripts.
   useEffect(() => {
-    if (mode === 'update' && !running && Object.keys(pendingFiles.current).length) {
+    if ((mode === 'update' || mode === 'undo') && !running && Object.keys(pendingFiles.current).length) {
       const next = pendingFiles.current
       pendingFiles.current = {}
       setDocs((ds) => ds.map((d) => (next[d.id] ? { ...d, files: next[d.id], checked: false } : d)))
@@ -234,9 +244,54 @@ export default function App() {
     setStarted(Date.now())
     setRunKey((k) => k + 1)
     setMode('update')
-    setUpdateRun({ ids: ds.map((d) => d.id), outcomes: os, practice, when })
+    // A real update saves each document's current script first: that is what Undo puts back.
+    const backupIds: Record<string, string> = {}
+    if (!practice) {
+      const made: Backup[] = []
+      for (const d of ds) {
+        const o = os.get(d.id)
+        if (o?.result === 'done' && d.files) {
+          const b: Backup = { id: `${d.id}-${when.getTime()}`, docId: d.id, when, reason: 'update', files: d.files }
+          made.push(b)
+          backupIds[d.id] = b.id
+        }
+      }
+      setBackups((cur) => [...made, ...cur])
+    }
+    setUpdateRun({ ids: ds.map((d) => d.id), outcomes: os, practice, when, backupIds })
+    setUndoRun(null)
     pendingFiles.current = {}
     if (!practice) for (const o of os.values()) if (o.after) pendingFiles.current[o.id] = o.after
+  }
+
+  const backupsFor = (id: string) => backups.filter((b) => b.docId === id).sort((a, b) => b.when.getTime() - a.when.getTime())
+
+  /** Open Undo from backup: for one document (choose a backup), or for a whole update (its own backups). */
+  const openUndo = (ids: string[], fixed?: Record<string, string>) => {
+    setUndoReq(ids.map((id) => docsById.get(id)).filter((d): d is ListDoc => !!d).map((doc) => ({ doc, backups: backupsFor(doc.id), fixed: fixed?.[doc.id] })))
+  }
+
+  const startUndo = (choice: { docId: string; backupId: string }[], undoPractice: boolean) => {
+    const when = new Date()
+    const items = choice.map(({ docId, backupId }) => {
+      const doc = docsById.get(docId)!
+      const backup = backups.find((b) => b.id === backupId)!
+      return { doc, backup, changes: doc.files ? undoChanges(doc.files, backup.files) : [] }
+    })
+    setUndoReq(null)
+    setLines(undoLines(items.map((it) => ({ name: it.doc.name, backup: it.backup, changes: it.changes })), undoPractice, when))
+    setShown(1)
+    setStarted(Date.now())
+    setRunKey((k) => k + 1)
+    setMode('undo')
+    setUndoRun({ items: items.map((it) => ({ docId: it.doc.id, backupId: it.backup.id, changes: it.changes.length })), practice: undoPractice, when })
+    pendingFiles.current = {}
+    if (!undoPractice) {
+      // The current script is saved first, so the undo can itself be undone.
+      setBackups((cur) => [...items.filter((it) => it.changes.length && it.doc.files).map((it) => ({ id: `${it.doc.id}-${when.getTime()}`, docId: it.doc.id, when, reason: 'undo' as const, files: it.doc.files! })), ...cur])
+      for (const it of items) if (it.changes.length) pendingFiles.current[it.doc.id] = it.backup.files
+    }
+    announce(undoPractice ? 'Undo practice run started.' : 'Undo from backup started.')
   }
 
   const goToDoc = (id: string) => {
@@ -318,6 +373,28 @@ export default function App() {
               setConfirming(true)
             }
           : undefined,
+        onUndo: !updateRun.practice && Object.keys(updateRun.backupIds).length ? () => openUndo(Object.keys(updateRun.backupIds), updateRun.backupIds) : undefined,
+      }
+    }
+    if (mode === 'undo' && undoRun) {
+      const n = undoRun.items.filter((i) => i.changes).length
+      const nameOf = (id: string) => docsById.get(id)?.name ?? id
+      return {
+        headline: !done ? (undoRun.practice ? 'Practice run…' : 'Undoing…') : undoRun.practice ? `Practice run: ${plural(n, 'document')} would be put back` : `${plural(n, 'document')} put back from backup`,
+        tone: 'good',
+        done,
+        progress,
+        elapsed,
+        wrong: [],
+        exportRows: undoRun.items.map((i) => {
+          const b = backups.find((x) => x.id === i.backupId)
+          const d = docsById.get(i.docId)
+          return [localStamp(undoRun.when), d ? ACCOUNTS[d.account].email : '', nameOf(i.docId), d?.url ?? '', 'Undo from backup', `${i.changes} files`, b ? `backup of ${localStamp(b.when)}` : '', undoRun.practice ? 'Would be put back' : 'Put back', b ? backupName(nameOf(i.docId), b.when) : '']
+        }),
+        practice: undoRun.practice,
+        onUndoForReal: undoRun.practice
+          ? () => openUndo(undoRun.items.map((i) => i.docId), Object.fromEntries(undoRun.items.map((i) => [i.docId, i.backupId])))
+          : undefined,
       }
     }
     return null
@@ -335,6 +412,10 @@ export default function App() {
       if (bad) parts.push(`${bad} failed`)
       return { tone: 'blue', text: `Finished${updateRun.practice ? ' (practice run, nothing changed)' : ''}: ${parts.join(', ')}.` }
     }
+    if (mode === 'undo' && done && undoRun) {
+      const n = undoRun.items.filter((i) => i.changes).length
+      return { tone: 'blue', text: undoRun.practice ? `Finished (practice run, nothing changed): ${plural(n, 'document')} would be put back from backup.` : `Finished: ${plural(n, 'document')} put back from backup. Run Check to see where they stand now.` }
+    }
     if (counts) return { tone: 'amber', text: checkSentence(counts) }
     return { tone: 'green', text: `${plural(bpDocs.length, 'blueprint')} in the list. Tick the ones to check, then choose Check selected.` }
   })()
@@ -343,6 +424,7 @@ export default function App() {
   const canCheck = tickedDocs.length > 0 && !running && !quizBusy && comparedList.length > 0
   const canUpdate = updatable.length > 0 && !running && !quizBusy
   const outcomeById = (id: string) => (mode === 'update' && done && updateRun ? updateRun.outcomes.get(id) : undefined)
+  const undoneById = (id: string) => (mode === 'undo' && done && undoRun ? undoRun.items.find((i) => i.docId === id) : undefined)
   const tableDocs = bpDocs.filter((d) => d.checked && d.files && checkedStatus(d, REPOS, comparedList) !== 'ok')
 
   const onToggleTable = useCallback((id: string) => setOpenTables((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n }), [])
@@ -575,9 +657,10 @@ export default function App() {
                     <ul aria-label="Blueprints">
                       {bpDocs.map((d) => {
                         const o = outcomeById(d.id)
+                        const u = undoneById(d.id)
                         const runCompared = checkRun?.compared ?? comparedList
                         const st = d.checked ? checkedStatus(d, REPOS, runCompared) : 'wait'
-                        const showTable = d.checked && !!d.files && !o && st !== 'ok'
+                        const showTable = d.checked && !!d.files && !o && !u && st !== 'ok'
                         return (
                           <li key={d.id} className="border-t border-gray-100 first:border-t-0 px-3 py-2.5">
                             <div className="flex items-start gap-2.5">
@@ -591,8 +674,19 @@ export default function App() {
                                 <div className="flex items-center gap-2 text-xs text-gray-600 mt-0.5">
                                   <AccountBadge who={d.account} />
                                   <OpenLink url={d.url} label={d.name} />
+                                  {d.files && backupsFor(d.id).length > 0 && !running && (
+                                    <button type="button" onClick={() => openUndo([d.id])} className={`inline-flex items-center gap-1 text-blue-700 underline font-bold rounded ${FOCUS_RING}`}>
+                                      Undo from backup…<span className="sr-only"> for {d.name}</span>
+                                    </button>
+                                  )}
                                 </div>
-                                {o ? (
+                                {u ? (
+                                  <p className="text-xs text-gray-700 mt-0.5">
+                                    {undoRun?.practice
+                                      ? `Practice run: ${plural(u.changes, 'file')} would go back to the backup. Nothing was changed.`
+                                      : `Put back from the backup of ${localStamp(backups.find((b) => b.id === u.backupId)?.when ?? new Date())}. The script before the undo was saved too.`}
+                                  </p>
+                                ) : o ? (
                                   o.result === 'error' ? (
                                     <div className="mt-1.5 flex items-start gap-2.5 p-3 bg-red-50 border border-red-200 rounded-xl text-[12.5px] text-red-800">
                                       <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0 text-red-700" aria-hidden="true" />
@@ -626,7 +720,9 @@ export default function App() {
                                 ) : null}
                               </div>
                               <span className="flex-shrink-0 text-right">
-                                {o ? (
+                                {u ? (
+                                  <Pill className="bg-blue-100 text-[#0a2a6b]">{undoRun?.practice ? 'Would put back' : 'Put back'}</Pill>
+                                ) : o ? (
                                   o.result === 'done' ? (
                                     <Pill className="bg-green-100 text-green-800 inline-flex items-center gap-1"><Check className="w-3 h-3" aria-hidden="true" />{updateRun?.practice ? 'Would update' : 'Updated'}</Pill>
                                   ) : o.result === 'error' ? (
@@ -664,7 +760,7 @@ export default function App() {
               </fieldset>
 
               {mode !== 'none' && summary && (
-                <RunPanel key={runKey} title={mode === 'check' ? 'Check' : 'Update'} summary={summary} lines={lines.slice(0, shown)} onClear={resetRun} />
+                <RunPanel key={runKey} title={mode === 'check' ? 'Check' : mode === 'undo' ? 'Undo' : 'Update'} summary={summary} lines={lines.slice(0, shown)} onClear={resetRun} />
               )}
             </section>
             </div>
@@ -718,6 +814,8 @@ export default function App() {
           }}
         />
       )}
+
+      {undoReq && <UndoDialog items={undoReq} onCancel={() => setUndoReq(null)} onStart={startUndo} />}
 
       {confirming && (
         <ConfirmDialog

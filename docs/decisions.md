@@ -31353,3 +31353,14 @@ u- **Update Timeline:** copy the Deployment Timeline in `src/components/AnalyzeD
 - Picker rows: the file type, "Blueprint"/"Quiz" chip and "Goes on the … tab" note sit under
   the file name, so the name always has the full width (it was squeezed to one letter per line
   on narrow screens).
+
+## Undo from backup (2026-11-28)
+
+- Named **Undo from backup** everywhere (the owner's choice of wording).
+- After a real update, the results offer "Undo from backup" for the whole update, using the
+  backups that update made. Each blueprint with backups has "Undo from backup…" beside its Open
+  link, to choose any backup (newest first).
+- Same safety as an update: shows the file-by-file changes first, practice run by default, red
+  confirm and "I understand" for a real undo, and the current script is backed up first so an
+  undo can itself be undone. Recorded in the timeline and update history.
+- Quiz Formatter tab: no undo until updates exist there.

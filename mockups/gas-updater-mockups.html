@@ -73,6 +73,7 @@
     <button class="tab text-xs font-black border-2 border-gray-400 bg-white rounded-lg px-2.5 py-1.5" role="tab" aria-selected="false" data-s="s5">5 · Confirm update</button>
     <button class="tab text-xs font-black border-2 border-gray-400 bg-white rounded-lg px-2.5 py-1.5" role="tab" aria-selected="false" data-s="s6">6 · Update results</button>
     <button class="tab text-xs font-black border-2 border-gray-400 bg-white rounded-lg px-2.5 py-1.5" role="tab" aria-selected="false" data-s="s7">7 · Quiz Formatter tab</button>
+    <button class="tab text-xs font-black border-2 border-gray-400 bg-white rounded-lg px-2.5 py-1.5" role="tab" aria-selected="false" data-s="s8">8 · Undo from backup</button>
   </div>
 
   <!-- ============ APP WINDOW ============ -->
@@ -307,6 +308,7 @@
               <span class="flex-1 min-w-[10rem] inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border-2 border-[#0033a0] text-[#0033a0] font-black text-sm">Copy results</span>
               <span class="flex-1 min-w-[10rem] inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#0033a0] text-white font-black text-sm"><svg class="ico w-4 h-4"><use href="#i-sheet"/></svg>Export to Google Sheet</span>
               <p class="w-full text-xs text-gray-600 m-0">Export adds a tab named “Update 2026-11-25 14.14” to your update history sheet. Copy results pastes as a table into any Sheet or Doc.</p>
+              <button type="button" onclick="show('s8')" class="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border-2 border-gray-500 text-gray-800 font-black text-sm hover:bg-gray-50"><svg class="ico w-4 h-4"><use href="#i-undo"/></svg>Undo from backup <span class="font-normal text-gray-600">(puts every updated document back as it was)</span></button>
             </div>
           </div>
           <div class="rounded-2xl overflow-hidden border border-gray-700 shadow-lg">
@@ -433,6 +435,34 @@
         </div>
       </div>
 
+      <div id="dlgUndo" class="dlg absolute inset-0 bg-gray-900/40 flex items-start justify-center p-3 sm:p-6 overflow-auto" hidden>
+        <div class="w-full max-w-xl bg-white rounded-2xl shadow-xl overflow-hidden">
+          <div class="flex items-center gap-2 px-4 py-3 bg-[#0033a0] text-white"><svg class="ico w-4 h-4"><use href="#i-undo"/></svg><h2 class="font-black text-[15px] m-0">Undo from backup: BIOL 1010 Blueprint</h2><svg class="ico w-4 h-4 ml-auto"><use href="#i-x"/></svg></div>
+          <div class="p-4 space-y-3 text-[13px]">
+            <p class="m-0 text-gray-700">Puts the script back exactly as the backup saved it. The current script is saved to the script backups folder first, so this can be undone too. Document text is never changed.</p>
+            <div class="rounded-xl border-2 border-gray-200 px-3 py-2.5">
+              <p class="font-black m-0">BIOL 1010 Blueprint</p>
+              <p class="text-xs font-bold text-gray-800 m-0 mt-1.5 mb-1">Choose a backup (newest first)</p>
+              <label class="flex items-start gap-2 text-xs"><input type="radio" name="ub" checked class="mt-0.5 accent-[#0033a0]"><span>BIOL 1010 Blueprint script backup 2026-11-25 14.14 <span class="text-gray-600">· saved before an update</span></span></label>
+              <label class="flex items-start gap-2 text-xs mt-1"><input type="radio" name="ub" class="mt-0.5 accent-[#0033a0]"><span>BIOL 1010 Blueprint script backup 2026-11-20 10.02 <span class="text-gray-600">· saved before an update</span></span></label>
+              <p class="text-xs font-bold text-gray-800 m-0 mt-2">What changes:</p>
+              <ul class="text-xs text-gray-700 m-0 pl-5 list-disc space-y-0.5">
+                <li>Code2.gs goes back to the backup’s version (last updated 2026-08-14 11:02 MDT)</li>
+                <li>Code8.gs goes back to the backup’s version (last updated 2026-08-02 09:15 MDT)</li>
+                <li>Sidebar8.html goes back to the backup’s version (last updated 2026-08-02 09:15 MDT)</li>
+                <li>Code9.gs is removed (it was not in the backup)</li>
+                <li>Sidebar9.html is removed (it was not in the backup)</li>
+              </ul>
+            </div>
+            <label class="flex items-start gap-2"><input type="checkbox" checked class="w-3.5 h-3.5 mt-0.5 accent-[#0033a0]"><span><b>Practice run</b> <span class="text-gray-600">(on): nothing will change. Untick to undo for real (the header and button turn red, and you tick “I understand”).</span></span></label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 px-3 py-2.5 border-t border-gray-200 bg-gray-50">
+            <span class="ml-auto text-xs font-bold text-gray-700 border border-gray-300 rounded-lg px-3 py-2 bg-white">Cancel</span>
+            <span class="text-sm font-black text-white bg-[#0033a0] rounded-xl px-4 py-2">Start practice run (1 document)</span>
+          </div>
+        </div>
+      </div>
+
       <div id="dlgConfirm" class="dlg absolute inset-0 bg-gray-900/40 flex items-start justify-center p-3 sm:p-6 overflow-auto" hidden>
         <div class="w-full max-w-xl bg-white rounded-2xl shadow-xl overflow-hidden">
           <div class="flex items-center gap-2 px-4 py-3 bg-[#0033a0] text-white"><svg class="ico w-4 h-4"><use href="#i-upload"/></svg><h2 id="cfTitle" class="font-black text-[15px] m-0">Update 3 documents?</h2><svg class="ico w-4 h-4 ml-auto"><use href="#i-x"/></svg></div>
@@ -504,7 +534,7 @@ function rowHtml(d, idx, mode) {
     <svg class="ico w-4 h-4 mt-0.5 text-blue-600"><use href="#${d.i}"/></svg>
     <span class="flex-1 min-w-0">
       <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><b class="text-[13.5px]">${d.n}</b><span class="text-[11px] font-black rounded-full px-2 py-0.5 ${typeChip}">${d.t}</span></span>
-      <span class="flex items-center gap-2 text-xs text-gray-600 mt-0.5">${acct}<span class="text-blue-700 underline inline-flex items-center gap-1">Open<svg class="ico w-3 h-3"><use href="#i-ext"/></svg></span></span>
+      <span class="flex items-center gap-2 text-xs text-gray-600 mt-0.5">${acct}<span class="text-blue-700 underline inline-flex items-center gap-1">Open<svg class="ico w-3 h-3"><use href="#i-ext"/></svg></span>${d.cmp && mode !== 'added' ? '<span class="text-blue-700 underline font-bold cursor-pointer" onclick="show(\'s8\')">Undo from backup…</span>' : ''}</span>
       ${extra}
     </span>
     <span class="flex-shrink-0 text-right">${status}</span>
@@ -571,6 +601,11 @@ const NOTES = {
      'A document with an unfixed warning is listed as “Needs a choice” and is not counted or updated.',
      'Amber note when Permissions change, because people will be asked by Google to allow the new access.',
      'Practice run is repeated here, so a real update is always a deliberate choice.']],
+  s8: ['New: Undo from backup',
+    ['Two ways in: <b>Undo from backup</b> in the results after a real update (puts every updated document back from the backup that update made), and <b>Undo from backup…</b> beside the Open link on any blueprint that has backups (choose any backup, newest first).',
+     'Shows exactly what changes, file by file, before anything happens: files that go back to the backup’s version, files put back, and files removed because they were not in the backup.',
+     'Same safety as an update: practice run first, a red header and button plus “I understand” for a real undo, and the current script is saved to the script backups folder first, so an undo can itself be undone. If permissions go back too, an amber note says the tools that needed the newer permissions stop working until the next update.',
+     'The Undo Timeline and the update history record each undo like an update.']],
   s7: ['New: the Quiz Formatter tab',
     ['<b>Tabs</b> under Initial setup, one per set of scripts: <b>Blueprint Tools</b> and <b>Quiz Formatter</b>, named as they appear in the Google Docs menus, each with a count of its documents. Click them to switch (the Blueprint Tools tab takes you back to whichever Blueprint screen you were on).',
      'Each tab keeps its own document list, choices and results, so switching never loses work. Only one Check or Update runs at a time; while Blueprint Tools is updating, the Quiz Formatter tab says so at the right of the tab bar.',
@@ -859,11 +894,12 @@ function show(s) {
   document.getElementById('tabBusy').hidden = !quiz;
   document.getElementById('dlgPick').hidden = s !== 's3';
   document.getElementById('dlgConfirm').hidden = s !== 's5';
+  document.getElementById('dlgUndo').hidden = s !== 's8';
   document.getElementById('bulkBar').hidden = s !== 's4';
   { const [ready, html] = confirmHtml(); document.getElementById('cfList').innerHTML = html;
     document.getElementById('cfTitle').textContent = `Update ${ready} document${ready === 1 ? '' : 's'}?`;
     document.getElementById('cfGo').textContent = `Start practice run (${ready} document${ready === 1 ? '' : 's'})`; }
-  const mode = s === 's2' || s === 's3' ? 'added' : s === 's6' ? 'running' : 'checked';
+  const mode = s === 's2' || s === 's3' ? 'added' : s === 's6' || s === 's8' ? 'running' : 'checked';
   document.getElementById('rows').innerHTML = DOCS.map((d, i) => d.t === 'Quiz' ? '' : rowHtml(d, i, mode)).join('');
   const line = document.querySelector('.status-line'), text = document.querySelector('.status-text');
   const upd = document.querySelector('.act-update'), hint = document.querySelector('.act-hint');
