@@ -47,7 +47,7 @@ export function ConfirmDialog({
       <div className="p-4 space-y-3 text-[13px]">
         <p className="text-gray-700">
           {real
-            ? 'The scripts in these documents will be replaced with the tools you chose. Each document is backed up to the backup folder first. Document text is never changed.'
+            ? 'The scripts in these documents will be replaced with the tools you chose. Each document is backed up to the script backups folder first. Document text is never changed.'
             : 'A practice run goes through every step but changes nothing, so you can see exactly what an update would do.'}
         </p>
         <ul className="rounded-xl border-2 border-gray-200 overflow-hidden">

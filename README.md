@@ -13,7 +13,7 @@ built.
 
 What you can try:
 
-1. **Initial setup.** One item is incomplete. Choose the backup folder with *Choose from Drive*
+1. **Initial setup.** One item is incomplete. Choose the script backups folder with *Choose from Drive*
    and the panel closes by itself.
 2. **Add documents.** *By design cycle → Add*, or *Choose from Drive* (tick folders and files;
    step 2 shows what is inside the folders).

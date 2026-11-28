@@ -75,7 +75,7 @@ export const ACCOUNTS = {
 
 export const SUPPORT_CONTACT = 'Greg Snow (gregsnow@boisestate.edu or extrasnow75@gmail.com)'
 
-/** Example address of the update history sheet and backup folder, for the Open links. */
+/** Example address of the update history sheet and script backups folder, for the Open links. */
 export const HISTORY_URL = 'https://docs.google.com/spreadsheets/d/EXAMPLE-update-history/edit'
 export const BACKUP_URL = 'https://drive.google.com/drive/folders/1F4ixX07w9DEl9qOyLopGjYYKHLPULdbL'
 export const TOKEN_HELP_URL =
