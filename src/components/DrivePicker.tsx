@@ -39,6 +39,7 @@ const SPRING: DriveItem = {
     { id: 'f-nurs', name: 'NURS 4100', kind: 'folder', children: [{ id: 'd-nurs', name: 'NURS 4100 Blueprint', kind: 'doc', docId: 'nurs' }] },
     { id: 'f-hist', name: 'HIST 1120', kind: 'folder', children: [{ id: 'd-hist', name: 'HIST 1120 Blueprint', kind: 'doc', docId: 'hist' }] },
     { id: 'd-psyc', name: 'PSYC 3015 Blueprint', kind: 'doc', docId: 'psyc' },
+    { id: 'd-pquiz', name: 'PSYC 3015 Midterm Quiz', kind: 'doc', docId: 'pquiz' },
     { id: 's-track', name: 'Spring 2027 eCampus course development tracking sheet (instructional design team, updated weekly)', kind: 'sheet' },
     { id: 'p-kick', name: 'Spring 2027 kickoff', kind: 'slides' },
     { id: 'm-intake', name: 'Faculty intake form', kind: 'form' },
@@ -50,6 +51,7 @@ const ECAMPUS: DriveItem = {
     { id: 'f-backups', name: 'Script backups', kind: 'folder', children: [] },
     { id: 's-msl', name: 'Multi-Semester List', kind: 'sheet' },
     { id: 's-hist', name: 'GAS Updater update history', kind: 'sheet' },
+    { id: 'f-backups2', name: 'GAS Updater script backups', kind: 'folder', children: [] },
     { id: 'd-tbp', name: 'Copy of Template Blueprint 6.0 for GAS Test (Nov 2026)', kind: 'doc' },
     { id: 'd-tqz', name: 'Template Quiz', kind: 'doc' },
   ],
@@ -70,7 +72,7 @@ function KindIcon({ kind }: { kind: Kind }) {
 function allFiles(it: DriveItem, deep: boolean): DriveItem[] {
   return (it.children ?? []).flatMap((c) => (c.kind === 'folder' ? (deep ? allFiles(c, deep) : []) : [c]))
 }
-const looksLikeDoc = (it: DriveItem) => it.kind === 'doc' && /blueprint|quiz/i.test(it.name)
+
 const docType = (it: DriveItem) => (/quiz/i.test(it.name) ? 'Quiz' : /blueprint/i.test(it.name) ? 'Blueprint' : null)
 
 export interface PickerRequest {
@@ -78,6 +80,8 @@ export interface PickerRequest {
   mode: 'documents' | 'single'
   kind?: Kind
   title?: string
+  /** Documents mode: which tab is adding, so only its kind of document starts ticked. */
+  forType?: 'Blueprint' | 'Quiz'
 }
 
 const KIND_PLURAL: Record<Kind, string> = { folder: 'folders', doc: 'Google Docs', sheet: 'Google Sheets', slides: 'Google Slides files', form: 'Google Forms' }
@@ -165,7 +169,8 @@ export function DrivePicker({
   const finalCount = finalFiles().length
   const finalDocIds = () => [...new Set(finalFiles().map((f) => f.docId).filter((x): x is string => !!x))]
   const goStep2 = () => {
-    setStep2(new Set(folderGroups.flatMap((g) => g.files.filter(looksLikeDoc).map((x) => x.id))))
+    const want = request.forType ?? 'Blueprint'
+    setStep2(new Set(folderGroups.flatMap((g) => g.files.filter((x) => x.kind === 'doc' && docType(x) === want).map((x) => x.id))))
     moved.current = true
     setStep(2)
   }
@@ -250,10 +255,9 @@ export function DrivePicker({
                           <KindIcon kind={it.kind} />
                           <span className={`flex-1 min-w-0 [overflow-wrap:anywhere] ${it.kind === 'folder' ? 'font-bold' : ''} ${canPick ? '' : 'text-gray-600'}`}>
                             {it.name}
-                            <span className="sr-only">, {KIND_LABEL[it.kind]}</span>
+                            <span className="block text-[11px] font-normal text-gray-600">{KIND_LABEL[it.kind]}</span>
                           </span>
                         </label>
-                        <span className="flex-shrink-0 text-[11px] text-gray-600 mt-0.5 whitespace-nowrap" aria-hidden="true">{KIND_LABEL[it.kind]}</span>
                         {it.kind === 'folder' ? (
                           <button type="button" onClick={() => go([...path, it])} className={`flex-shrink-0 mt-0.5 text-[11px] font-black text-blue-700 underline flex items-center rounded ${FOCUS_RING}`}>
                             Look inside<span className="sr-only"> {it.name}</span>
@@ -304,7 +308,11 @@ export function DrivePicker({
         <>
           <div className="px-4 pt-3">
             <h3 ref={step2Ref} tabIndex={-1} className="font-black text-[15px] focus:outline-none">What's inside the folders</h3>
-            <p className="text-[13px] text-gray-600 mt-1">Ticked: files whose names look like a blueprint or a quiz. Untick anything you don't want.</p>
+            <p className="text-[13px] text-gray-600 mt-1">
+              {(request.forType ?? 'Blueprint') === 'Quiz'
+                ? 'Ticked: files whose names look like a quiz. Untick anything you don’t want.'
+                : 'Ticked: files whose names look like a blueprint. Quizzes are listed but not ticked: they go on the Quiz Formatter tab.'}
+            </p>
           </div>
           <div className="p-3">
             <div className="rounded-xl border-2 border-gray-200 overflow-hidden text-[13px] max-h-[380px] overflow-y-auto">
@@ -330,9 +338,14 @@ export function DrivePicker({
                             className="flex-shrink-0 w-4 h-4 mt-[2px] accent-[#0033a0]"
                           />
                           <KindIcon kind={it.kind} />
-                          <span className="flex-1 min-w-0 [overflow-wrap:anywhere]">{it.name}</span>
+                          <span className="flex-1 min-w-0 [overflow-wrap:anywhere]">
+                            {it.name}
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                              {t ? <Pill className={t === 'Quiz' ? 'bg-purple-100 text-purple-900' : 'bg-gray-100 text-gray-800'}>{t}</Pill> : <span className="text-[11px] text-gray-600">{KIND_LABEL[it.kind]}</span>}
+                              {t && t !== (request.forType ?? 'Blueprint') && <span className="text-[11px] text-gray-700">Goes on the {t === 'Quiz' ? 'Quiz Formatter' : 'Blueprint Tools'} tab</span>}
+                            </span>
+                          </span>
                         </label>
-                        {t ? <Pill className={`flex-shrink-0 mt-px ${t === 'Quiz' ? 'bg-purple-100 text-purple-900' : 'bg-gray-100 text-gray-800'}`}>{t}</Pill> : <span className="flex-shrink-0 mt-0.5 text-[11px] text-gray-600">Other</span>}
                         <OpenLink url={url(it)} label={it.name} className="flex-shrink-0 mt-0.5 text-[11px]" />
                       </div>
                     )
@@ -340,7 +353,7 @@ export function DrivePicker({
                 </div>
               ))}
             </div>
-            <p className="text-xs text-gray-600 mt-2">Test build: only the example blueprints and quizzes are added to the list.</p>
+            <p className="text-xs text-gray-600 mt-2">Anything ticked is added to the tab it belongs on. Test build: only the example blueprints and quizzes are added.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 border-t border-gray-200 bg-gray-50">
             <button type="button" onClick={() => { moved.current = true; setStep(1) }} className={`text-xs font-bold text-gray-700 border border-gray-500 rounded-lg px-3 py-2 bg-white hover:bg-gray-50 ${FOCUS_RING}`}>

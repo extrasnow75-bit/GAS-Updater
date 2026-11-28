@@ -40,6 +40,8 @@ export interface ExampleDoc {
   status: DocStatus
   note: string
   files?: FileSet
+  /** Quiz documents only: what Check finds for the Quiz Formatter script. */
+  quizState?: 'old' | 'none' | 'ok'
 }
 
 const biol: FileSet = {
@@ -56,9 +58,10 @@ const fake = (id: string) => `https://docs.google.com/document/d/${id}/edit`
 
 export const DOCS: ExampleDoc[] = [
   { id: 'biol', name: 'BIOL 1010 Blueprint', type: 'Blueprint', account: 'GS', url: fake('EXAMPLE-biol1010'), status: 'out', note: 'Behind both repos: 3 tools are older and 1 is missing', files: biol },
-  { id: 'quiz', name: 'BIOL 1010 Module 3 Quiz', type: 'Quiz', account: 'GS', url: fake('EXAMPLE-biol1010-quiz'), status: 'noscript', note: 'Skipped: there is no Quiz Repo yet' },
+  { id: 'quiz', name: 'BIOL 1010 Module 3 Quiz', type: 'Quiz', account: 'GS', url: fake('EXAMPLE-biol1010-quiz'), status: 'noscript', note: 'Has the old Quiz Formatter (Code.gs, no date stamp)', quizState: 'old' },
   { id: 'hlth', name: 'HLTH 2200 Blueprint', type: 'Blueprint', account: 'GS', url: fake('EXAMPLE-hlth2200'), status: 'extra', note: 'Code.gs was edited in the document. Also has 1 file that is not in GitHub (MyNotes.gs)', files: { ...MAIN, 'Code.gs': { s: '2026-09-12 21:14 MDT', v: 'e', menu: MAIN_MENU }, 'MyNotes.gs': { s: '', v: 'n' } } },
-  { id: 'hquiz', name: 'HLTH 2200 Introduction to Community and Public Health: Final Exam Quiz Questions (Fall 2026 revision)', type: 'Quiz', account: 'GS', url: fake('EXAMPLE-hlth2200-quiz'), status: 'noscript', note: 'Skipped: there is no Quiz Repo yet' },
+  { id: 'hquiz', name: 'HLTH 2200 Introduction to Community and Public Health: Final Exam Quiz Questions (Fall 2026 revision)', type: 'Quiz', account: 'GS', url: fake('EXAMPLE-hlth2200-quiz'), status: 'noscript', note: 'Has the old Quiz Formatter (Code.gs, no date stamp)', quizState: 'old' },
+  { id: 'pquiz', name: 'PSYC 3015 Midterm Quiz', type: 'Quiz', account: 'GS', url: fake('EXAMPLE-psyc3015-quiz'), status: 'noscript', note: 'No script yet. Update will add the Quiz Formatter once it is ready.', quizState: 'none' },
   { id: 'psyc', name: 'PSYC 3015 Blueprint', type: 'Blueprint', account: 'EX', url: fake('EXAMPLE-psyc3015'), status: 'out', note: 'Set up from the Experimental Repo', files: { ...EXP } },
   { id: 'nurs', name: 'NURS 4100 Blueprint', type: 'Blueprint', account: 'GS', url: fake('EXAMPLE-nurs4100'), status: 'perm', note: 'You can view this document but not edit it' },
   { id: 'hist', name: 'HIST 1120 Blueprint', type: 'Blueprint', account: 'EX', url: fake('EXAMPLE-hist1120'), status: 'none', note: 'Open it once so its script can be found, or paste its script ID' },
@@ -74,6 +77,15 @@ export const SUPPORT_CONTACT = 'Greg Snow (gregsnow@boisestate.edu or extrasnow7
 
 /** Example address of the update history sheet and backup folder, for the Open links. */
 export const HISTORY_URL = 'https://docs.google.com/spreadsheets/d/EXAMPLE-update-history/edit'
-export const BACKUP_URL = 'https://drive.google.com/drive/folders/EXAMPLE-script-backups'
+export const BACKUP_URL = 'https://drive.google.com/drive/folders/1F4ixX07w9DEl9qOyLopGjYYKHLPULdbL'
 export const TOKEN_HELP_URL =
   'https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token'
+
+/** The Quiz Formatter tab's script and template (test build: the script is being rewritten). */
+export const QUIZ_FORMATTER = {
+  repo: 'extrasnow75-bit/canvas-classic-quiz-question-formatting-GAS',
+  repoUrl: 'https://github.com/extrasnow75-bit/canvas-classic-quiz-question-formatting-GAS',
+  file: 'Code.gs',
+  ready: false,
+}
+export const BACKUP_FOLDER_URL = 'https://drive.google.com/drive/folders/1F4ixX07w9DEl9qOyLopGjYYKHLPULdbL'

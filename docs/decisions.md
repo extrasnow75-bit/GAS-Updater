@@ -31344,3 +31344,12 @@ u- **Update Timeline:** copy the Deployment Timeline in `src/components/AnalyzeD
   Quiz; statuses Up to date / Old version / No script; no tool table. Update stays unavailable
   until the rewritten Quiz Formatter (modelled on Canvas Quiz Creator's fixes) is in the repo.
 - The "Add documents" card is renamed **Update GAS in Documents** on both tabs.
+
+## Tabs built into the test build; naming (2026-11-28)
+
+- The app now has the Blueprint Tools and Quiz Formatter tabs as designed in the mockup.
+  Documents added from anywhere go to the tab they belong on (the note says where).
+- "Backup folder" is renamed **Script backups folder**, with a line saying what it is for.
+- Picker rows: the file type, "Blueprint"/"Quiz" chip and "Goes on the … tab" note sit under
+  the file name, so the name always has the full width (it was squeezed to one letter per line
+  on narrow screens).

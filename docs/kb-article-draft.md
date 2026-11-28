@@ -38,9 +38,9 @@ GAS Updater is a **desktop app that you install on your computer**, like Canvas 
 | GAS Updater (code) | [github.com/extrasnow75-bit/GAS-Updater](https://github.com/extrasnow75-bit/GAS-Updater) | Public |
 | Main Repo | [github.com/extrasnow75-bit/blueprint-tools-script](https://github.com/extrasnow75-bit/blueprint-tools-script) | Public. The released Blueprint Tools. Every document starts on this repo. |
 | Experimental Repo | [github.com/extrasnow75-bit/blueprint-tools-script-private](https://github.com/extrasnow75-bit/blueprint-tools-script-private) | Private. Tools still being tried out, such as Create Video List. Needs a GitHub token. |
-| Backup folder | [Backup folder](https://drive.google.com/drive/folders/1F4ixX07w9DEl9qOyLopGjYYKHLPULdbL) | Before changing any document, the app saves a copy of its current script here. |
-| Update history (Google Sheet) | **(add link)** | One row per document per update, plus a tab for each "Export to Google Sheet". If left empty in Initial setup, the app creates "GAS Updater update history" in the backup folder. |
-| Multi-semester list (Google Sheet) | **(add link)** | Used by **Add documents → By design cycle** to find each project's blueprint. |
+| Script backups folder | [Script backups folder](https://drive.google.com/drive/folders/1F4ixX07w9DEl9qOyLopGjYYKHLPULdbL) | Before changing any document, the app saves a copy of its current script here. |
+| Update history (Google Sheet) | **(add link)** | One row per document per update, plus a tab for each "Export to Google Sheet". If left empty in Initial setup, the app creates "GAS Updater update history" in the script backups folder. |
+| Multi-semester list (Google Sheet) | **(add link)** | Used by **Update GAS in Documents → By design cycle** to find each project's documents. |
 | Blueprint template | [Template Blueprint (TEST COPY)](https://docs.google.com/document/d/1KKlxnDcBXZJ1vrNrVsb_k03CJM7sS8i_m-Bm7LDz4_A/edit) | A test copy for now. Replace with the live template once testing is done. |
 | Quiz questions template | [Template Quiz](https://docs.google.com/document/d/140akYR1xZSXZq-2mk0zt5LP0uDtKmCth9BX8Hfs73Bo/edit) | Has no script yet. Quizzes are skipped until a Quiz Repo exists. |
 | Apps Script API setting | [script.google.com/home/usersettings](https://script.google.com/home/usersettings) | Turn on **Google Apps Script API** once for each Google account you use with the app. |
@@ -56,11 +56,20 @@ GAS Updater is a **desktop app that you install on your computer**, like Canvas 
 
 **3\. A GitHub token, only for the Experimental Repo.** The Main Repo is public and needs no token. For the Experimental Repo, create a **fine-grained, read-only** token for that one repository, with an expiry date, and paste it into **Initial setup**. It is stored encrypted on your own computer and is sent only to GitHub.
 
-**4\. The documents and folders in Initial setup.** The first time you open the app, the **Initial setup** panel asks for the items in the table above: the multi-semester list, the backup folder, the update history sheet (optional), and the blueprint and quiz questions templates. Each one has a **Choose from Drive** button, or you can paste its address. The panel closes by itself once everything required is set, and you can reopen it from its blue header at any time.
+**4\. The documents and folders in Initial setup.** The first time you open the app, the **Initial setup** panel asks for the items in the table above: the multi-semester list, the script backups folder, the update history sheet (optional), and the blueprint and quiz questions templates. Each one has a **Choose from Drive** button, or you can paste its address. The panel closes by itself once everything required is set, and you can reopen it from its blue header at any time.
 
 ## 🖥️Why a Desktop App?
 
 Updating a script means the app holds a Google sign-in that can change code in many documents, and possibly a GitHub token. Keeping those on your own computer, encrypted in the Windows or macOS keychain and never shown to the window's web page, is much safer than holding them in a browser tab. It is the same approach as Canvas Extractor Tools and Canvas Rubric Creator.
+
+# **🗂️Two Tabs**
+
+The app has one tab for each set of scripts it keeps up to date:
+
+* **Blueprint Tools:** the scripts behind the Blueprint Tools menu in every blueprint. Most of this article is about this tab.
+* **Quiz Formatter:** the script behind the Quiz Formatter menu in quiz question documents made from Template Quiz. ⏳ The Quiz Formatter is being rewritten to fix quiz questions the way Canvas Quiz Creator does; until then this tab can check quiz documents but not update them.
+
+Each tab has its own documents, choices and results. Only one Check or Update runs at a time.
 
 # **🧩Words Used In The App**
 
@@ -118,7 +127,7 @@ Under each out-of-date blueprint:
 
 For each document the app then:
 
-1. Saves a backup of the current script in the backup folder, named like *BIOL 1010 Blueprint script backup 2026-11-25 14.14*.
+1. Saves a backup of the current script in the script backups folder, named like *BIOL 1010 Blueprint script backup 2026-11-25 14.14*.
 2. Replaces the script with the files you chose.
 3. Reads the script back and checks every file against GitHub.
 
@@ -146,7 +155,7 @@ If permissions change (for example, a tool now needs Google Sheets access), the 
 
 **Every run:**
 
-1. **Add documents** in any of three ways: **By design cycle** (from the multi-semester list), **Choose documents from Drive** (tick whole folders or single files; step 2 shows what is inside the folders), or paste document addresses, one per line. The list never holds duplicates.
+1. On the **Blueprint Tools** tab, use **Update GAS in Documents** to add blueprints in any of three ways: **By design cycle** (from the multi-semester list), **Choose documents from Drive** (tick whole folders or single files; step 2 shows what is inside the folders), or paste document addresses, one per line. The list never holds duplicates.
 2. Click **Check selected** in the bar at the bottom of the window.
 3. Look at each out-of-date document. Change **Update from**, or open **Tools and files** to choose tool by tool. Fix any amber warning.
 4. Leave **Practice run** on and click **Update selected (practice)**. Read the summary and the timeline.
@@ -159,7 +168,7 @@ Every file in the app has an **Open ↗** link that opens it in your web browser
 
 ⏳ Until the **Restore from backup** button exists:
 
-1. Open the [backup folder](https://drive.google.com/drive/folders/1F4ixX07w9DEl9qOyLopGjYYKHLPULdbL) and find the document's backup by name and time.
+1. Open the [script backups folder](https://drive.google.com/drive/folders/1F4ixX07w9DEl9qOyLopGjYYKHLPULdbL) and find the document's backup by name and time.
 2. Open the document, then **Extensions → Apps Script**.
 3. Replace each file's contents with the version from the backup, and save.
 

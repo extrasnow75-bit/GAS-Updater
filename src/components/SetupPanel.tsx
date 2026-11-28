@@ -23,19 +23,18 @@ export type SetupField = 'semesterList' | 'backupFolder' | 'history' | 'blueprin
 
 export const FIELD_INFO: Record<SetupField, { label: string; kind: 'sheet' | 'folder' | 'doc'; placeholder: string; required: boolean }> = {
   semesterList: { label: 'Multi-semester list (Google Sheet)', kind: 'sheet', placeholder: 'or paste: https://docs.google.com/spreadsheets/d/…', required: true },
-  backupFolder: { label: 'Backup folder (Google Drive folder)', kind: 'folder', placeholder: 'or paste: https://drive.google.com/drive/folders/…', required: true },
+  backupFolder: { label: 'Script backups folder (Google Drive folder)', kind: 'folder', placeholder: 'or paste: https://drive.google.com/drive/folders/…', required: true },
   history: { label: 'Update history (Google Sheet)', kind: 'sheet', placeholder: 'or paste: https://docs.google.com/spreadsheets/d/…', required: false },
   blueprintTemplate: { label: 'Blueprint template (Google Doc)', kind: 'doc', placeholder: 'or paste: https://docs.google.com/document/d/…', required: true },
   quizTemplate: { label: 'Quiz questions template (Google Doc)', kind: 'doc', placeholder: 'or paste: https://docs.google.com/document/d/…', required: false },
 }
 
-const DOT_NAMES = ['Google accounts', 'GitHub token (optional)', 'Google files', 'Templates', 'GitHub repos']
+const DOT_NAMES = ['Google accounts', 'GitHub token (optional)', 'Google files']
 
 export function setupRemaining(s: SetupState): string[] {
   const out: string[] = []
   if (!s.signedIn.GS && !s.signedIn.EX) out.push('Google account')
   if (!s.semesterList || !s.backupFolder) out.push('Google files')
-  if (!s.blueprintTemplate) out.push('Templates')
   return out
 }
 
@@ -150,8 +149,6 @@ export function SetupPanel({
     state.signedIn.GS || state.signedIn.EX,
     !!state.token,
     !!state.semesterList && !!state.backupFolder,
-    !!state.blueprintTemplate,
-    true,
   ]
 
   return (
@@ -309,7 +306,7 @@ export function SetupPanel({
                 Google files <Required />
               </h3>
             </div>
-            <p className="text-[13px] text-gray-600 mb-3">Where the app finds projects, keeps backups and records its update history. Choose each one from Drive, or paste its address.</p>
+            <p className="text-[13px] text-gray-600 mb-3">Where the app finds projects, saves script backups and records its update history. Choose each one from Drive, or paste its address.</p>
             <div className="space-y-4">
               {(['semesterList', 'backupFolder', 'history'] as const).map((f) => (
                 <FileField
@@ -320,65 +317,22 @@ export function SetupPanel({
                   onChoose={() => onChooseFromDrive(f)}
                   help={
                     f === 'history'
-                      ? 'A permanent record of every update: one row per document, added after each run, plus a tab for each “Export to Google Sheet”. Leave empty and the app makes a new “GAS Updater update history” sheet in the backup folder.'
-                      : undefined
+                      ? 'A permanent record of every update: one row per document, added after each run, plus a tab for each “Export to Google Sheet”. Leave empty and the app makes a new “GAS Updater update history” sheet in the script backups folder.'
+                      : f === 'backupFolder'
+                        ? 'Before changing any document, the app saves a copy of its current script here, so it can be put back if something goes wrong. Used by both tabs.'
+                        : undefined
                   }
                 />
               ))}
             </div>
           </div>
 
-          {/* Templates */}
-          <div className={cardClass(!!state.blueprintTemplate, true)}>
-            <div className="flex items-center gap-2 mb-2">
-              <FileText className="w-4 h-4 text-[#0033a0]" aria-hidden="true" />
-              <h3 className="font-black text-[15px]">
-                Templates <Required />
-              </h3>
-            </div>
-            <p className="text-[13px] text-gray-600 mb-3">The templates new projects are copied from. Keeping their scripts up to date means new projects start with the latest version.</p>
-            <div className="space-y-4">
-              {(['blueprintTemplate', 'quizTemplate'] as const).map((f) => (
-                <FileField key={f} field={f} value={state[f]} onChange={(v) => set({ [f]: v } as Partial<SetupState>)} onChoose={() => onChooseFromDrive(f)} />
-              ))}
-            </div>
-          </div>
-
-          {/* GitHub repos */}
-          <div className={cardClass(true)}>
-            <div className="flex items-center gap-2 mb-2">
-              <GitBranch className="w-4 h-4 text-[#0033a0]" aria-hidden="true" />
-              <h3 className="font-black text-[15px]">GitHub repos</h3>
-            </div>
-            <p className="text-[13px] text-gray-600 mb-2.5">The GitHub repos the app copies scripts from. Each repo is for one kind of document, so a blueprint script never goes into a quiz.</p>
-            <div className="rounded-xl border-2 border-gray-200 overflow-hidden text-[13px]">
-              {[
-                ['Main Repo', 'Blueprints', 'extrasnow75-bit/blueprint-tools-script', 'Public', 'bg-green-100 text-green-800'],
-                ['Experimental Repo', 'Blueprints', 'extrasnow75-bit/blueprint-tools-script-private', state.token ? 'Token saved' : 'Needs token', state.token ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-900'],
-              ].map(([n, kind, repo, badge, badgeCls]) => (
-                <div key={n} className="flex items-center gap-2.5 px-3 py-2 border-t border-gray-100 first:border-t-0">
-                  <span className="flex-1 min-w-0">
-                    <b className="block">
-                      {n} <span className="ml-1 text-[11px] font-black rounded-full px-2 py-0.5 bg-gray-100 text-gray-800 align-middle">{kind}</span>
-                    </b>
-                    <small className="text-xs text-gray-600 [overflow-wrap:anywhere]">{repo}</small>
-                  </span>
-                  <span className={`text-[11px] font-black rounded-full px-2 py-0.5 ${badgeCls}`}>{badge}</span>
-                </div>
-              ))}
-              <div className="flex items-center gap-2.5 px-3 py-2 border-t border-gray-100 bg-gray-50">
-                <span className="flex-1 min-w-0">
-                  <b className="block">
-                    Quiz Repo <span className="ml-1 text-[11px] font-black rounded-full px-2 py-0.5 bg-purple-100 text-purple-900 align-middle">Quizzes</span>
-                  </b>
-                  <small className="text-xs text-gray-600">Not set up yet. Until it is, quizzes are skipped.</small>
-                </span>
-              </div>
-            </div>
-            <p className="inline-flex items-center gap-1 mt-2 text-[12.5px] text-gray-600">
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Adding a repo comes later.
-            </p>
-          </div>
+          <p className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[12.5px] text-[#0a2a6b]">
+            <GitBranch className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
+            <span>
+              <b>Repos and templates</b> are set on each tab (<b>Blueprint Tools</b> and <b>Quiz Formatter</b>), in its “Scripts and template” card. Everything in this panel is shared by both tabs.
+            </span>
+          </p>
 
           <div className="flex items-start gap-1.5 text-[11px] text-gray-600 px-1">
             <Shield className="w-[13px] h-[13px] mt-0.5 flex-shrink-0" aria-hidden="true" />

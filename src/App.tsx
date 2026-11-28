@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { HelpCircle, AlertCircle, ChevronDown, FileText, Folder, Plus, FlaskConical, X, Check, Loader2 } from 'lucide-react'
+import { HelpCircle, AlertCircle, ChevronDown, FileText, Folder, Plus, FlaskConical, X, Check, Loader2, ListChecks } from 'lucide-react'
 import { ZoomControl } from './components/ZoomControl'
 import { ErrorText, ErrorDetails } from './components/ErrorText'
 import { SetupPanel, setupRemaining, type SetupField, type SetupState, FIELD_INFO } from './components/SetupPanel'
@@ -8,8 +8,10 @@ import { ToolTable } from './components/ToolTable'
 import { RunPanel, type RunSummary } from './components/RunPanel'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { Modal } from './components/Modal'
+import { QuizTab } from './components/QuizTab'
+import { ScriptsCard } from './components/ScriptsCard'
 import { AccountBadge, ActionButton, FOCUS_RING, OpenLink, PILL, Pill } from './components/ui'
-import { ACCOUNTS, BACKUP_URL, DOCS, REPOS } from './logic/exampleData'
+import { ACCOUNTS, BACKUP_URL, DOCS, QUIZ_FORMATTER, REPOS } from './logic/exampleData'
 import { DEFAULT_CHOICE, REPO_KEYS, REPO_NAME, type DocChoice, type FileSet, type RepoKey } from './logic/compare'
 import {
   checkCounts,
@@ -43,7 +45,7 @@ const START_SETUP: SetupState = {
 /** Titles for the Drive picker when it is choosing one file for Initial setup. */
 const PICK_TITLE: Record<SetupField, string> = {
   semesterList: 'Choose the multi-semester list',
-  backupFolder: 'Choose the backup folder',
+  backupFolder: 'Choose the script backups folder',
   history: 'Choose the update history sheet',
   blueprintTemplate: 'Choose the blueprint template',
   quizTemplate: 'Choose the quiz questions template',
@@ -116,6 +118,8 @@ export default function App() {
   const [setup, setSetup] = useState<SetupState>(START_SETUP)
   const [picker, setPicker] = useState<(PickerRequest & { field?: SetupField }) | null>(null)
   const [docs, setDocs] = useState<ListDoc[]>([])
+  const [tab, setTab] = useState<'bp' | 'qz'>('bp')
+  const [quizBusy, setQuizBusy] = useState(false)
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [choices, setChoices] = useState<Record<string, DocChoice>>({})
   const [practice, setPractice] = useState(true)
@@ -172,15 +176,24 @@ export default function App() {
     }
   }, [mode, running])
 
-  const addDocs = (ids: string[]) => {
+  /** Adds documents to the tab each belongs on, and says what happened. */
+  const addDocs = (ids: string[]): string => {
     const have = new Set(docs.map((d) => d.id))
     const fresh: ListDoc[] = DOCS.filter((d) => ids.includes(d.id) && !have.has(d.id)).map((d) => ({ ...d, account: setup.account, checked: false }))
-    setAddNote(fresh.length ? `${plural(fresh.length, 'document')} added to the list.` : 'Those documents are already in the list.')
-    setTicked((t) => new Set([...t, ...fresh.map((d) => d.id)]))
+    const bp = fresh.filter((d) => d.type === 'Blueprint').length
+    const qz = fresh.length - bp
+    const parts: string[] = []
+    if (bp) parts.push(`${plural(bp, 'blueprint')} added to the Blueprint Tools tab`)
+    if (qz) parts.push(`${plural(qz, 'quiz document')} added to the Quiz Formatter tab`)
+    const note = parts.length ? parts.join('; ') + '.' : 'Those documents are already in the list.'
+    setTicked((t) => new Set([...t, ...fresh.filter((d) => d.type === 'Blueprint').map((d) => d.id)]))
     setDocs([...docs, ...fresh])
+    return note
   }
 
-  const tickedDocs = docs.filter((d) => ticked.has(d.id))
+  const bpDocs = useMemo(() => docs.filter((d) => d.type === 'Blueprint'), [docs])
+  const quizDocs = useMemo(() => docs.filter((d) => d.type === 'Quiz'), [docs])
+  const tickedDocs = bpDocs.filter((d) => ticked.has(d.id))
   const docsById = useMemo(() => new Map(docs.map((d) => [d.id, d])), [docs])
 
   const resetRun = () => {
@@ -311,7 +324,7 @@ export default function App() {
   })()
 
   const statusLine = (() => {
-    if (!docs.length) return null
+    if (!bpDocs.length) return null
     if (mode === 'update' && done && updateRun) {
       const os = [...updateRun.outcomes.values()]
       const ok = os.filter((o) => o.result === 'done').length
@@ -323,14 +336,14 @@ export default function App() {
       return { tone: 'blue', text: `Finished${updateRun.practice ? ' (practice run, nothing changed)' : ''}: ${parts.join(', ')}.` }
     }
     if (counts) return { tone: 'amber', text: checkSentence(counts) }
-    return { tone: 'green', text: `${plural(docs.length, 'document')} in the list. Tick the ones to check, then choose Check selected.` }
+    return { tone: 'green', text: `${plural(bpDocs.length, 'blueprint')} in the list. Tick the ones to check, then choose Check selected.` }
   })()
 
   const updatable = tickedDocs.filter((d) => d.checked && d.files)
-  const canCheck = ticked.size > 0 && !running && comparedList.length > 0
-  const canUpdate = updatable.length > 0 && !running
+  const canCheck = tickedDocs.length > 0 && !running && !quizBusy && comparedList.length > 0
+  const canUpdate = updatable.length > 0 && !running && !quizBusy
   const outcomeById = (id: string) => (mode === 'update' && done && updateRun ? updateRun.outcomes.get(id) : undefined)
-  const tableDocs = docs.filter((d) => d.checked && d.files && checkedStatus(d, REPOS, comparedList) !== 'ok')
+  const tableDocs = bpDocs.filter((d) => d.checked && d.files && checkedStatus(d, REPOS, comparedList) !== 'ok')
 
   const onToggleTable = useCallback((id: string) => setOpenTables((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n }), [])
   const onChoice = useCallback((id: string, c: DocChoice) => setChoices((cur) => ({ ...cur, [id]: c })), [])
@@ -353,7 +366,7 @@ export default function App() {
         </header>
 
         <nav aria-label="App controls" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 min-h-11 py-1.5 bg-white border-b border-gray-200 flex-shrink-0" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <span className="text-xs text-gray-600">Update Blueprint Tools scripts in your Google documents</span>
+          <span className="text-xs text-gray-600">Update the Apps Script in your Google documents</span>
           <div className="flex items-center gap-3 flex-wrap">
             <AccountMenu setup={setup} onSwitch={(k) => { setSetup({ ...setup, account: k }); announce(`Now using ${ACCOUNTS[k].email}.`) }} />
             <ZoomControl />
@@ -380,38 +393,102 @@ export default function App() {
           </div>
 
           {!setupDone ? (
-            <p className="max-w-2xl mx-auto px-6 py-6 text-[13px] text-gray-700 text-center">The documents list appears once Initial setup is complete. Try “Choose from Drive” for the backup folder.</p>
+            <p className="max-w-2xl mx-auto px-6 py-6 text-[13px] text-gray-700 text-center">The documents list appears once Initial setup is complete. Try “Choose from Drive” for the script backups folder.</p>
           ) : (
-            <section className="max-w-2xl mx-auto pt-6 pb-4 px-6 space-y-3.5" aria-labelledby="docs-heading">
+            <>
+            <div className="max-w-2xl mx-auto pt-5 px-6">
+              <div role="tablist" aria-label="Which scripts to update" className="flex flex-wrap items-end gap-1 border-b-2 border-gray-300" onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const next = tab === 'bp' ? 'qz' : 'bp'; setTab(next); document.getElementById(`tab-${next}`)?.focus() } }}>
+                {([['bp', 'Blueprint Tools', bpDocs.length, FileText], ['qz', 'Quiz Formatter', quizDocs.length, ListChecks]] as const).map(([k, label, n, Icon]) => (
+                  <button
+                    key={k}
+                    id={`tab-${k}`}
+                    role="tab"
+                    type="button"
+                    aria-selected={tab === k}
+                    aria-controls={`panel-${k}`}
+                    tabIndex={tab === k ? 0 : -1}
+                    onClick={() => setTab(k)}
+                    className={`-mb-0.5 flex items-center gap-2 rounded-t-xl border-2 px-4 py-2 text-[13.5px] font-black ${FOCUS_RING} ${tab === k ? 'bg-white border-gray-300 border-b-white text-[#0033a0]' : 'bg-gray-100 border-transparent text-gray-700 hover:bg-gray-200'}`}
+                  >
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                    {label}
+                    <span className={`text-[11px] font-black rounded-full px-1.5 py-px ${tab === k ? 'bg-[#0033a0] text-white' : 'bg-gray-300 text-gray-800'}`}>
+                      {n}
+                      <span className="sr-only"> documents</span>
+                    </span>
+                  </button>
+                ))}
+                {(running && tab === 'qz') || (quizBusy && tab === 'bp') ? (
+                  <span className="ml-auto self-center text-[11.5px] text-gray-700 inline-flex items-center gap-1.5 pb-1">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    {running ? 'Blueprint Tools is busy…' : 'Quiz Formatter is busy…'}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <div id="panel-qz" role="tabpanel" aria-labelledby="tab-qz" hidden={tab !== 'qz'}>
+              <QuizTab
+                docs={quizDocs}
+                onAddDocs={addDocs}
+                onClearDocs={() => setDocs(docs.filter((d) => d.type !== 'Quiz'))}
+                onOpenPicker={() => setPicker({ mode: 'documents', forType: 'Quiz' })}
+                busyElsewhere={running}
+                onBusyChange={setQuizBusy}
+                announce={announce}
+                scriptsCard={
+                  <ScriptsCard
+                    summary="Quiz Formatter Repo · Template Quiz"
+                    repos={[{ name: 'Quiz Formatter Repo', repo: QUIZ_FORMATTER.repo, url: QUIZ_FORMATTER.repoUrl, detail: `1 file (${QUIZ_FORMATTER.file})`, badge: QUIZ_FORMATTER.ready ? ['Ready', 'bg-green-100 text-green-800'] : ['Old version', 'bg-amber-100 text-amber-900'] }]}
+                    note="One repo, one file. There is no Experimental Repo and no tool-by-tool choice on this tab."
+                    templateLabel="Template"
+                    template={setup.quizTemplate}
+                    attention={!QUIZ_FORMATTER.ready}
+                    onChooseTemplate={() => setPicker({ mode: 'single', kind: 'doc', field: 'quizTemplate', title: PICK_TITLE.quizTemplate })}
+                  />
+                }
+              />
+            </div>
+            <div id="panel-bp" role="tabpanel" aria-labelledby="tab-bp" hidden={tab !== 'bp'}>
+            <section className="max-w-2xl mx-auto pt-4 pb-4 px-6 space-y-3.5" aria-labelledby="docs-heading">
+              <ScriptsCard
+                summary="Main Repo · Experimental Repo · Template Blueprint"
+                repos={[
+                  { name: 'Main Repo', repo: 'extrasnow75-bit/blueprint-tools-script', url: 'https://github.com/extrasnow75-bit/blueprint-tools-script', detail: '13 files', badge: ['Public', 'bg-green-100 text-green-800'] },
+                  { name: 'Experimental Repo', repo: 'extrasnow75-bit/blueprint-tools-script-private', url: 'https://github.com/extrasnow75-bit/blueprint-tools-script-private', detail: '15 files', badge: setup.token ? ['Token saved', 'bg-green-100 text-green-800'] : ['Needs token', 'bg-amber-100 text-amber-900'] },
+                ]}
+                templateLabel="Template"
+                template={setup.blueprintTemplate}
+                onChooseTemplate={() => setPicker({ mode: 'single', kind: 'doc', field: 'blueprintTemplate', title: PICK_TITLE.blueprintTemplate })}
+              />
               <fieldset disabled={running} className="space-y-3.5 min-w-0">
                 {/* Add documents */}
                 <div className="rounded-2xl border-2 p-4 border-gray-200 bg-white">
                   <div className="flex items-center gap-2 mb-1">
                     <FileText className="w-4 h-4 text-[#0033a0]" aria-hidden="true" />
-                    <h2 className="font-black text-[15px]">Add documents</h2>
+                    <h3 className="font-black text-[15px]">Update GAS in Documents</h3>
                   </div>
-                  <p className="text-[13px] text-gray-600 mb-2.5">Add documents in any of these ways. They all go into the one list below, without duplicates.</p>
+                  <p className="text-[13px] text-gray-600 mb-2.5">Choose the blueprints whose Blueprint Tools scripts you want to check and update. Add them in any of these ways; they all go into the one list below, without duplicates.</p>
                   <label className="text-[13px] font-bold block mb-1" htmlFor="cycle">By design cycle</label>
                   <div className="flex gap-2">
                     <select id="cycle" className="flex-1 min-w-0 border-2 border-gray-500 rounded-xl px-3 py-2.5 text-sm bg-white">
                       <option>Spring 2027 (example projects)</option>
                     </select>
-                    <button type="button" onClick={() => addDocs(DOCS.map((d) => d.id))} aria-describedby="cycle" className={`flex-shrink-0 px-4 rounded-xl border-2 border-[#0033a0] text-[#0033a0] font-black text-sm hover:bg-blue-50 ${FOCUS_RING}`}>
+                    <button type="button" onClick={() => setAddNote(addDocs(DOCS.filter((d) => d.type === 'Blueprint').map((d) => d.id)))} aria-describedby="cycle" className={`flex-shrink-0 px-4 rounded-xl border-2 border-[#0033a0] text-[#0033a0] font-black text-sm hover:bg-blue-50 ${FOCUS_RING}`}>
                       Add
                     </button>
                   </div>
-                  <button type="button" onClick={() => setAddNote('Test build: the templates are not added to the list yet.')} className={`inline-flex items-center gap-1 mt-2 text-[12.5px] font-bold text-blue-700 underline rounded ${FOCUS_RING}`}>
+                  <button type="button" onClick={() => setAddNote('Test build: the blueprint template is not added to the list yet.')} className={`inline-flex items-center gap-1 mt-2 text-[12.5px] font-bold text-blue-700 underline rounded ${FOCUS_RING}`}>
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    Add the blueprint and quiz questions templates
+                    Add the blueprint template
                   </button>
                   <div className="flex items-center gap-3 my-3 text-xs text-gray-600" aria-hidden="true"><span className="flex-1 border-t border-gray-200" />or<span className="flex-1 border-t border-gray-200" /></div>
-                  <button type="button" onClick={() => setPicker({ mode: 'documents' })} className={`w-full flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#0033a0] text-[#0033a0] hover:bg-blue-50 font-black text-sm px-4 py-2.5 ${FOCUS_RING}`}>
+                  <button type="button" onClick={() => setPicker({ mode: 'documents', forType: 'Blueprint' })} className={`w-full flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#0033a0] text-[#0033a0] hover:bg-blue-50 font-black text-sm px-4 py-2.5 ${FOCUS_RING}`}>
                     <Folder className="w-4 h-4" aria-hidden="true" />
-                    Choose documents from Drive
+                    Choose blueprints from Drive
                   </button>
                   <div className="flex items-center gap-3 my-3 text-xs text-gray-600" aria-hidden="true"><span className="flex-1 border-t border-gray-200" />or paste document addresses<span className="flex-1 border-t border-gray-200" /></div>
                   <div className="flex gap-2 items-stretch">
-                    <textarea rows={2} value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="Document addresses, one per line" placeholder="One address per line: https://docs.google.com/document/d/…" className="flex-1 min-w-0 border-2 border-gray-500 rounded-xl px-3.5 py-2 text-sm resize-none focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-blue-200" />
+                    <textarea rows={2} value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label="Document addresses, one per line" placeholder="One address per line: https://bpDocs.google.com/document/d/…" className="flex-1 min-w-0 border-2 border-gray-500 rounded-xl px-3.5 py-2 text-sm resize-none focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-blue-200" />
                     <ActionButton enabled={!!pasted.trim()} onClick={pasteAdd} variant="outline" why="paste an address first" className="flex-shrink-0 px-4">
                       Add<span className="sr-only"> pasted addresses</span>
                     </ActionButton>
@@ -419,9 +496,9 @@ export default function App() {
                   <p role="status" className="text-xs text-[#0a2a6b] mt-2 empty:hidden">{addNote}</p>
                 </div>
 
-                <h2 id="docs-heading" tabIndex={-1} className="text-[12px] text-gray-700 uppercase tracking-wide font-black px-1 pt-1 focus:outline-none">Documents</h2>
+                <h3 id="docs-heading" tabIndex={-1} className="text-[12px] text-gray-700 uppercase tracking-wide font-black px-1 pt-1 focus:outline-none">Blueprints</h3>
 
-                {docs.length > 0 && (
+                {bpDocs.length > 0 && (
                   <fieldset className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-[13px]">
                     <legend className="sr-only">Check compares with</legend>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -449,28 +526,28 @@ export default function App() {
                   </div>
                 )}
 
-                {docs.length === 0 ? (
-                  <p className="text-[13px] text-gray-600 px-1">No documents yet. Add some above.</p>
+                {bpDocs.length === 0 ? (
+                  <p className="text-[13px] text-gray-600 px-1">No blueprints yet. Add some above.</p>
                 ) : (
                   <div className="rounded-xl border-2 border-gray-200 overflow-hidden bg-white">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 bg-gray-50 border-b border-gray-200">
                       <label className="flex items-center gap-2 text-[13px] font-bold cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={ticked.size === docs.length}
-                          ref={(el) => { if (el) el.indeterminate = ticked.size > 0 && ticked.size < docs.length }}
-                          onChange={(e) => setTicked(e.target.checked ? new Set(docs.map((d) => d.id)) : new Set())}
+                          checked={tickedDocs.length === bpDocs.length}
+                          ref={(el) => { if (el) el.indeterminate = tickedDocs.length > 0 && tickedDocs.length < bpDocs.length }}
+                          onChange={(e) => setTicked(e.target.checked ? new Set(bpDocs.map((d) => d.id)) : new Set())}
                           className="w-4 h-4 accent-[#0033a0]"
                         />
                         Select all
                       </label>
-                      <span className="ml-auto text-[11px] text-gray-600 tabular-nums">{ticked.size} of {docs.length} selected</span>
+                      <span className="ml-auto text-[11px] text-gray-600 tabular-nums">{tickedDocs.length} of {bpDocs.length} selected</span>
                       {tableDocs.length > 0 && (
                         <button type="button" onClick={() => setOpenTables(openTables.size >= tableDocs.length ? new Set() : new Set(tableDocs.map((d) => d.id)))} className={`text-[11px] font-bold text-blue-700 underline rounded ${FOCUS_RING}`}>
                           {openTables.size >= tableDocs.length ? 'Close all tool tables' : 'Open all tool tables'}
                         </button>
                       )}
-                      <button type="button" onClick={() => { setDocs([]); setTicked(new Set()); setCheckRun(null); setUpdateRun(null); setOpenTables(new Set()); resetRun() }} className={`text-[11px] font-bold text-gray-700 underline rounded ${FOCUS_RING}`}>
+                      <button type="button" onClick={() => { setDocs(docs.filter((d) => d.type !== 'Blueprint')); setTicked(new Set()); setCheckRun(null); setUpdateRun(null); setOpenTables(new Set()); resetRun() }} className={`text-[11px] font-bold text-gray-700 underline rounded ${FOCUS_RING}`}>
                         Clear list
                       </button>
                     </div>
@@ -495,8 +572,8 @@ export default function App() {
                       </div>
                     )}
 
-                    <ul aria-label="Documents">
-                      {docs.map((d) => {
+                    <ul aria-label="Blueprints">
+                      {bpDocs.map((d) => {
                         const o = outcomeById(d.id)
                         const runCompared = checkRun?.compared ?? comparedList
                         const st = d.checked ? checkedStatus(d, REPOS, runCompared) : 'wait'
@@ -508,7 +585,7 @@ export default function App() {
                               <FileText className="w-4 h-4 mt-0.5 text-blue-600 flex-shrink-0" aria-hidden="true" />
                               <div className="flex-1 min-w-0">
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                  <h3 className="text-[13.5px] font-black [overflow-wrap:anywhere]">{d.name}</h3>
+                                  <h4 className="text-[13.5px] font-black [overflow-wrap:anywhere]">{d.name}</h4>
                                   <Pill className={d.type === 'Quiz' ? 'bg-purple-100 text-purple-900' : 'bg-gray-100 text-gray-800'}>{d.type}</Pill>
                                 </div>
                                 <div className="flex items-center gap-2 text-xs text-gray-600 mt-0.5">
@@ -590,10 +667,12 @@ export default function App() {
                 <RunPanel key={runKey} title={mode === 'check' ? 'Check' : 'Update'} summary={summary} lines={lines.slice(0, shown)} onClear={resetRun} />
               )}
             </section>
+            </div>
+            </>
           )}
 
           {/* Always within reach, however long the list gets. */}
-          {setupDone && docs.length > 0 && (
+          {setupDone && tab === 'bp' && bpDocs.length > 0 && (
             <div className="sticky bottom-0 z-20 border-t border-gray-300 bg-white/95 backdrop-blur shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
               <div className="max-w-2xl mx-auto px-6 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
                 <label className="flex items-center gap-2 text-[13px] cursor-pointer">
@@ -601,17 +680,17 @@ export default function App() {
                   <span><b>Practice run</b> <span className="text-gray-600">(changes nothing)</span></span>
                 </label>
                 <span className="text-xs text-gray-700 tabular-nums">
-                  {running ? (mode === 'check' ? 'Checking…' : 'Updating…') : `${ticked.size} ticked`}
+                  {running ? (mode === 'check' ? 'Checking…' : 'Updating…') : `${tickedDocs.length} ticked`}
                 </span>
                 <div className="ml-auto flex gap-2">
-                  <ActionButton enabled={canCheck} onClick={runCheck} variant="outline" why={running ? 'wait for the current run to finish' : !comparedList.length ? 'tick a repo to compare with' : 'tick at least one document'} className="px-4 py-2">
+                  <ActionButton enabled={canCheck} onClick={runCheck} variant="outline" why={running || quizBusy ? 'wait for the current run to finish' : !comparedList.length ? 'tick a repo to compare with' : 'tick at least one blueprint'} className="px-4 py-2">
                     Check selected
                   </ActionButton>
                   <ActionButton
                     enabled={canUpdate}
                     onClick={() => setConfirming(true)}
                     variant={practice ? 'primary' : 'danger'}
-                    why={running ? 'wait for the current run to finish' : 'run Check on the ticked documents first'}
+                    why={running || quizBusy ? 'wait for the current run to finish' : 'run Check on the ticked blueprints first'}
                     className="px-4 py-2"
                   >
                     {practice ? 'Update selected (practice)' : 'Update selected'}
@@ -629,7 +708,7 @@ export default function App() {
           account={setup.account}
           onClose={() => setPicker(null)}
           fallbackFocus={() => document.getElementById('docs-heading') ?? document.getElementById('setup-toggle')}
-          onAddDocuments={(ids) => { addDocs(ids); setPicker(null) }}
+          onAddDocuments={(ids) => { const n = addDocs(ids); setAddNote(n); announce(n); setPicker(null) }}
           onPickOne={(name) => {
             if (picker.field) {
               setSetup({ ...setup, [picker.field]: name })
