@@ -9,7 +9,9 @@ import { createServer } from 'http'
 import { createHash, randomBytes } from 'crypto'
 import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_SCOPES, isGoogleSecretConfigured } from './googleConfig'
 import {
+  MSG_NOT_SET_UP,
   MSG_NOT_SIGNED_IN,
+  details,
   MSG_NO_REFRESH_TOKEN,
   MSG_SIGN_IN_EXPIRED,
   MSG_SIGN_IN_TIMEOUT,
@@ -63,8 +65,8 @@ export async function signOut(email: string): Promise<AccountsStatus> {
   const s = load()
   const a = s.accounts.find((x) => x.email === email)
   if (a) {
-    // Best effort: tell Google too, so the access is really withdrawn.
-    void fetch(`${REVOKE_ENDPOINT}?token=${encodeURIComponent(a.refreshToken)}`, { method: 'POST' }).catch(() => undefined)
+    // Best effort: tell Google too, so the access is really withdrawn. The token goes in the body, not the address.
+    void fetch(REVOKE_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: a.refreshToken }).toString(), signal: AbortSignal.timeout(15_000) }).catch(() => undefined)
   }
   const accounts = s.accounts.filter((x) => x.email !== email)
   save({ accounts, inUse: s.inUse === email ? accounts[0]?.email : s.inUse })
@@ -95,6 +97,8 @@ export function cancelSignIn(): void {
 
 export async function signIn(): Promise<AccountsStatus> {
   if (!isGoogleSecretConfigured()) throw new Error(notSetUpMessage('client secret'))
+  // Only one sign-in at a time: stop an earlier one that is still waiting.
+  cancelActive?.()
   const verifier = b64url(randomBytes(32))
   const challenge = b64url(createHash('sha256').update(verifier).digest())
   const state = b64url(randomBytes(16))
@@ -188,32 +192,50 @@ export async function signIn(): Promise<AccountsStatus> {
 export class SignInRequiredError extends Error {}
 
 /** A fresh access token for one of the saved accounts. Only the main process ever sees it. */
-export async function getAccessToken(email: string): Promise<string> {
-  const s = load()
-  const a = s.accounts.find((x) => x.email === email)
-  if (!a) throw new SignInRequiredError(MSG_NOT_SIGNED_IN)
-  if (a.accessToken && Date.now() < a.expiry - 60_000) return a.accessToken
+const refreshing = new Map<string, Promise<string>>()
+export function getAccessToken(email: string): Promise<string> {
+  const a = load().accounts.find((x) => x.email === email)
+  if (!a) return Promise.reject(new SignInRequiredError(MSG_NOT_SIGNED_IN))
+  if (a.accessToken && Date.now() < a.expiry - 60_000) return Promise.resolve(a.accessToken)
+  // One refresh per account at a time, so two requests never overwrite each other's result.
+  let p = refreshing.get(email)
+  if (!p) {
+    p = refresh(a).finally(() => refreshing.delete(email))
+    refreshing.set(email, p)
+  }
+  return p
+}
+
+async function refresh(a: StoredAccount): Promise<string> {
+  const email = a.email
   let res: Response
   try {
     res = await fetch(TOKEN_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: GOOGLE_CLIENT_ID, client_secret: GOOGLE_CLIENT_SECRET, refresh_token: a.refreshToken, grant_type: 'refresh_token' }).toString(),
+      signal: AbortSignal.timeout(30_000),
     })
   } catch {
     throw new Error(MSG_UNREACHABLE)
   }
   if (!res.ok) {
-    if (classifyRefreshFailure(res.status) === 'expired') {
+    const body = await res.text().catch(() => '')
+    if (classifyRefreshFailure(res.status, body) === 'expired') {
+      // Read the store again: a sign-in or sign-out may have happened while waiting.
+      const s = load()
       const accounts = s.accounts.filter((x) => x.email !== email)
       save({ accounts, inUse: s.inUse === email ? accounts[0]?.email : s.inUse })
       for (const w of BrowserWindow.getAllWindows()) w.webContents.send('google:signedOut', email)
       throw new SignInRequiredError(MSG_SIGN_IN_EXPIRED)
     }
-    throw new Error(googleApiMessage('Google sign-in', 'checking your Google sign-in', res.status, await res.text().catch(() => '')))
+    if (/invalid_client|unauthorized_client/i.test(body)) throw new Error(`${MSG_NOT_SET_UP}${details(`Google token refresh ${res.status}`)}`)
+    throw new Error(googleApiMessage('Google sign-in', 'checking your Google sign-in', res.status, body))
   }
   const data = (await res.json()) as { access_token: string; expires_in?: number }
-  const updated = { ...a, accessToken: data.access_token, expiry: Date.now() + (data.expires_in ?? 3600) * 1000 }
-  save({ ...s, accounts: s.accounts.map((x) => (x.email === email ? updated : x)) })
-  return updated.accessToken
+  const s = load()
+  const now = s.accounts.find((x) => x.email === email)
+  // Signed out while waiting: use the token for this request, but do not bring the account back.
+  if (now) save({ ...s, accounts: s.accounts.map((x) => (x.email === email ? { ...x, accessToken: data.access_token, expiry: Date.now() + (data.expires_in ?? 3600) * 1000 } : x)) })
+  return data.access_token
 }

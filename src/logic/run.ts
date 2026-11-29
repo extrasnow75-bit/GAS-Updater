@@ -103,7 +103,7 @@ export const clock = (d = new Date()) => d.toLocaleTimeString('en-US', { hour: '
 export function checkDocLines(d: Doc, repos: Repos, compared: RepoKey[], ts = clock()): Line[] {
   const st = statusOf(d, repos, compared)
   if (st === 'error') return [{ ts, msg: `✗ "${d.name}" could not be checked`, kind: 'error' }, { ts: '', msg: d.message ?? '', kind: 'warning' }]
-  if (st === 'none') return [{ ts, msg: `✗ "${d.name}": its script was not found`, kind: 'error' }, { ts: '', msg: d.message ?? 'Open the document once, or paste its script ID.', kind: 'warning' }]
+  if (st === 'none') return [{ ts, msg: `✗ "${d.name}": its script was not found`, kind: 'error' }, { ts: '', msg: d.message ?? 'In the document choose Extensions → Apps Script, copy the address from the browser’s address bar, and paste it in its row.', kind: 'warning' }]
   if (st === 'perm') return [{ ts, msg: `✗ "${d.name}": you can view it but not edit it`, kind: 'error' }, { ts: '', msg: 'Ask the document’s owner for edit access, then run Check again.', kind: 'warning' }]
   if (st === 'ok') return [{ ts, msg: `✓ "${d.name}" ${noteOf(d, repos, compared).replace(/^M/, 'm')}`, kind: 'success' }]
   const behind = compared.filter((r) => cmpCounts(d.files!, repos[r]).length).map((r) => `the ${REPO_NAME[r]} (${cmpCounts(d.files!, repos[r]).join(', ')})`)
@@ -140,7 +140,10 @@ export function choicesFor(rows: PlanRow[]): Record<string, Choice> {
 
 export function resultLines(name: string, r: UpdateResult, practice: boolean, ts = clock()): Line[] {
   if (r.result === 'refused') return [{ ts, msg: `"${name}" not changed`, kind: 'warning' }, { ts: '', msg: r.message ?? '', kind: 'warning' }]
-  if (r.result === 'error') return [{ ts, msg: `✗ "${name}" failed. No files were changed.`, kind: 'error' }, { ts: '', msg: r.message ?? '', kind: 'warning' }]
+  if (r.result === 'error')
+    return r.backup
+      ? [{ ts: '', msg: `Backup saved: "${r.backup.name}"`, kind: 'info' }, { ts, msg: `✗ "${name}": the update may not have finished. Run Check to see where it stands.`, kind: 'error' }, { ts: '', msg: r.message ?? '', kind: 'warning' }]
+      : [{ ts, msg: `✗ "${name}" failed. No files were changed.`, kind: 'error' }, { ts: '', msg: r.message ?? '', kind: 'warning' }]
   if (r.result === 'nochange') return [{ ts, msg: `"${name}": nothing to update with the choices made`, kind: 'info' }]
   const L: Line[] = []
   if (r.backup) L.push({ ts: '', msg: `Backup saved: "${r.backup.name}"`, kind: 'info' })
@@ -155,9 +158,10 @@ export function resultLines(name: string, r: UpdateResult, practice: boolean, ts
     practice
       ? { ts, msg: `✓ "${name}" practice run finished: ${plural(n, 'file')} would change, ${r.rows.length - n} unchanged`, kind: 'success' }
       : r.verified
-        ? { ts, msg: `✓ "${name}" updated: ${plural(n, 'file')} changed, ${r.rows.length - n} unchanged, read back and checked`, kind: 'success' }
-        : { ts, msg: `"${name}" was updated, but reading it back did not match exactly. Run Check again.`, kind: 'warning' },
+        ? { ts, msg: `✓ "${name}" updated and confirmed: ${plural(n, 'file')} changed, ${r.rows.length - n} unchanged`, kind: 'success' }
+        : { ts, msg: `"${name}" was updated, but it could not be confirmed. Run Check again.`, kind: 'warning' },
   )
+  if (!practice && r.message) L.push({ ts: '', msg: r.message, kind: 'warning' })
   return L
 }
 
@@ -171,12 +175,16 @@ export function describeUndoChange(c: UndoResult['changes'][number]): string {
 export function undoResultLines(name: string, from: string, r: UndoResult, practice: boolean, ts = clock()): Line[] {
   const head: Line = { ts, msg: `Undoing "${name}" from "${from}"…`, kind: 'info' }
   if (r.result === 'refused') return [head, { ts: '', msg: r.message ?? '', kind: 'warning' }]
-  if (r.result === 'error') return [head, { ts, msg: `✗ "${name}" failed. No files were changed.`, kind: 'error' }, { ts: '', msg: r.message ?? '', kind: 'warning' }]
+  if (r.result === 'error')
+    return r.backup
+      ? [head, { ts: '', msg: `Current script saved first: "${r.backup.name}"`, kind: 'info' }, { ts, msg: `✗ "${name}": the undo may not have finished. Run Check to see where it stands.`, kind: 'error' }, { ts: '', msg: r.message ?? '', kind: 'warning' }]
+      : [head, { ts, msg: `✗ "${name}" failed. No files were changed.`, kind: 'error' }, { ts: '', msg: r.message ?? '', kind: 'warning' }]
   if (r.result === 'nochange') return [head, { ts: '', msg: 'Nothing to undo: the script already matches this backup.', kind: 'info' }]
   const L: Line[] = [head]
   if (r.backup) L.push({ ts: '', msg: `Current script saved first: "${r.backup.name}"`, kind: 'info' })
   for (const c of r.changes) L.push({ ts: '', msg: `✓ ${describeUndoChange(c)}`, kind: 'success' })
-  L.push({ ts, msg: practice ? `✓ "${name}" practice run finished: ${plural(r.changes.length, 'file')} would change` : `✓ "${name}" put back from backup${r.verified ? ', read back and checked' : ''}`, kind: 'success' })
+  L.push({ ts, msg: practice ? `✓ "${name}" practice run finished: ${plural(r.changes.length, 'file')} would change` : `✓ "${name}" put back from backup${r.verified ? ' and confirmed' : ''}`, kind: 'success' })
+  if (!practice && r.message) L.push({ ts: '', msg: r.message, kind: 'warning' })
   return L
 }
 

@@ -8,6 +8,8 @@ const PATTERNS: RegExp[] = [
   /AIza[0-9A-Za-z_-]{20,}/g, // Google API keys (Gemini)
   /ya29\.[0-9A-Za-z_.-]+/g, // Google access tokens
   /GOCSPX-[0-9A-Za-z_-]+/g, // Google client secrets
+  /\b1\/\/[0-9A-Za-z_-]{20,}/g, // Google refresh tokens
+  /\b4\/[0-9A-Za-z_-]{20,}/g, // Google sign-in codes
   /gh[pousr]_[A-Za-z0-9]{20,}/g, // GitHub classic tokens
   /github_pat_[A-Za-z0-9_]{20,}/g, // GitHub fine-grained tokens
   /Bearer\s+(?=[A-Za-z0-9._~+/=-]*[0-9._~+/=-])[A-Za-z0-9._~+/=-]{10,}/gi, // a bearer credential, not the word

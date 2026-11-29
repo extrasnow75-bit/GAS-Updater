@@ -51,6 +51,8 @@ export interface UpdateRequest {
   practice: boolean
   /** The update's own label for the history, e.g. "2026-11-28 21:24". */
   runLabel: string
+  /** The person ticked "I approve the new permissions" (needed when appsscript.json adds any). */
+  allowPermChange?: boolean
 }
 export interface FileRow {
   f: string

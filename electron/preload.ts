@@ -30,7 +30,7 @@ const api = {
   },
   repos: { load: (set: SetKey) => call<ReposResult>('repos:load', set) },
   docs: {
-    inspect: (account: string, ids: string[]) => call<InspectedDoc[]>('docs:inspect', account, ids),
+    inspect: (account: string, ids: string[], set: SetKey) => call<InspectedDoc[]>('docs:inspect', account, ids, set),
     setScriptId: (docId: string, text: string) => call<void>('docs:setScriptId', docId, text),
   },
   run: {

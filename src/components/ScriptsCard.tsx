@@ -34,10 +34,12 @@ export function ScriptsCard({
 }) {
   const ok = !!template && !attention
   return (
+    <>
+    <h3 className="sr-only">Scripts and template</h3>
     <details open={!template} className={`group rounded-2xl border-2 bg-white ${ok ? 'border-green-200 shadow-[0_0_0_3px_rgba(240,253,244,1)]' : 'border-amber-300'}`}>
       <summary className={`list-none cursor-pointer p-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl ${FOCUS_RING}`}>
         <GitBranch className="w-4 h-4 text-[#0033a0]" aria-hidden="true" />
-        <h3 className="font-black text-[15px]">Scripts and template</h3>
+        <span className="font-black text-[15px]">Scripts and template</span>
         <span className="text-xs text-gray-700">{summary}</span>
         <span className="ml-auto flex items-center gap-1.5">
           {ok ? <CheckCircle2 className="w-4 h-4 text-green-600" aria-label="Set" /> : <AlertTriangle className="w-4 h-4 text-amber-600" aria-label="Needs attention" />}
@@ -73,5 +75,6 @@ export function ScriptsCard({
         </div>
       </div>
     </details>
+    </>
   )
 }

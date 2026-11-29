@@ -24,7 +24,9 @@ export function UndoDialog({
   startPractice = true,
   onCancel,
   onStart,
+  fallbackFocus,
 }: {
+  fallbackFocus?: () => HTMLElement | null
   items: UndoItem[]
   startPractice?: boolean
   onCancel(): void
@@ -61,11 +63,11 @@ export function UndoDialog({
   const single = items.length === 1 && !items[0].fixed
 
   return (
-    <Modal labelledBy="undo-title" onClose={onCancel}>
+    <Modal labelledBy="undo-title" onClose={onCancel} fallbackFocus={fallbackFocus}>
       <div className={`flex items-center gap-2 px-4 py-3 text-white ${practice ? 'bg-[#0033a0]' : 'bg-red-700'}`}>
         <RotateCcw className="w-4 h-4" aria-hidden="true" />
         <h2 id="undo-title" className="font-black text-[15px] [overflow-wrap:anywhere]">
-          Undo from backup{single ? `: ${items[0].doc.name}` : ` (${items.length} documents)`}
+          {practice ? 'Practice undo from backup' : 'Undo from backup for real'}{single ? `: ${items[0].doc.name}` : ` (${items.length} documents)`}
         </h2>
         <button type="button" onClick={onCancel} aria-label="Close" className="ml-auto rounded p-1 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
           <X className="w-4 h-4" />
@@ -88,7 +90,7 @@ export function UndoDialog({
                 ) : list === 'loading' || list === undefined ? (
                   <p className="text-xs text-gray-700 mt-0.5 flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> Looking for backups…</p>
                 ) : typeof list === 'string' ? (
-                  <p className="text-xs text-red-800 mt-0.5">{list}</p>
+                  <p role="alert" className="text-xs text-red-800 mt-0.5">{list}</p>
                 ) : list.length === 0 ? (
                   <p className="text-xs text-gray-700 mt-0.5">No backups of this document in the script backups folder yet. A backup is saved every time the app updates it.</p>
                 ) : (

@@ -75,6 +75,7 @@ export function githubMessage(repo: string, doing: string, status: number, body 
   return `Something went wrong while ${doing} from GitHub. Please try again. ${ASK_SUPPORT}${tail}`
 }
 
-export function classifyRefreshFailure(status: number): 'expired' | 'unknown' {
-  return status === 400 || status === 401 ? 'expired' : 'unknown'
+/** Only Google's "invalid_grant" means the saved sign-in is really over; other errors keep it. */
+export function classifyRefreshFailure(status: number, body = ''): 'expired' | 'unknown' {
+  return (status === 400 || status === 401) && /invalid_grant/.test(body) ? 'expired' : 'unknown'
 }

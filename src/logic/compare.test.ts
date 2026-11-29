@@ -95,7 +95,7 @@ describe('statuses and reports', () => {
     const r: UpdateResult = { result: 'done', verified: true, backup: { id: 'b', name: 'BIOL backup', url: '' }, rows: [{ f: 'Code2.gs', res: 'updated', src: 'main', stamp: '2026-09-25 14:25 MDT' }, { f: 'Code3.gs', res: 'unchanged', src: 'main', stamp: '' }] }
     const L = resultLines('BIOL', r, false)
     expect(L.filter((l) => l.ts === '' && /^[✓·]/.test(l.msg))).toHaveLength(2)
-    expect(L[L.length - 1].msg).toContain('read back and checked')
+    expect(L[L.length - 1].msg).toContain('updated and confirmed')
     expect(exportRowsFor('2026-11-29 10:00', get('biol'), r.rows, false, 'BIOL backup')).toHaveLength(2)
   })
 })

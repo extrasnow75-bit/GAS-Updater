@@ -61,7 +61,7 @@ function KindIcon({ kind }: { kind: DriveKind }) {
 
 function Problem({ message }: { message: string }) {
   return (
-    <div className="mt-2 p-2.5 bg-red-50 border border-red-200 rounded-xl text-[12.5px] text-red-800">
+    <div role="alert" className="mt-2 p-2.5 bg-red-50 border border-red-200 rounded-xl text-[12.5px] text-red-800">
       <p><ErrorText message={message} /></p>
       <ErrorDetails message={message} />
     </div>
@@ -127,7 +127,7 @@ function FileFieldRow({
           }}
           className={`flex-shrink-0 px-3 rounded-xl border-2 font-black text-sm ${FOCUS_RING} ${draft.trim() && canBrowse ? 'border-[#0033a0] text-[#0033a0] hover:bg-blue-50' : 'border-gray-400 text-gray-600 cursor-not-allowed'}`}
         >
-          {busy ? 'Checking…' : 'Check'}
+          {busy ? 'Looking it up…' : 'Use this'}
         </button>
       </div>
       {err && <Problem message={err} />}
@@ -213,6 +213,7 @@ export function SetupPanel({
               ))}
             </span>
             <span className="text-[11px] font-bold">
+              <span className="sr-only">, </span>
               {complete ? (settings.githubTokenSaved ? 'Complete' : 'Complete · GitHub token optional') : `${remaining.length} required item${remaining.length === 1 ? '' : 's'} incomplete`}
             </span>
             <ChevronDown className={`w-[18px] h-[18px] transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />

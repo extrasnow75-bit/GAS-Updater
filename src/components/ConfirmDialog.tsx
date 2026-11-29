@@ -16,6 +16,7 @@ export function ConfirmDialog({
   onCancel,
   onStart,
   onGoTo,
+  fallbackFocus,
 }: {
   docs: Doc[]
   outcomes: Map<string, UpdateOutcome>
@@ -24,17 +25,21 @@ export function ConfirmDialog({
   practice: boolean
   onPractice(v: boolean): void
   onCancel(): void
-  onStart(): void
+  /** Starts the run; true when the person approved the new permissions. */
+  onStart(permApproved: boolean): void
+  fallbackFocus?: () => HTMLElement | null
   /** Close the dialog and take the person to a document's choices. */
   onGoTo(id: string): void
 }) {
   const [understood, setUnderstood] = useState(false)
+  const [permOk, setPermOk] = useState(false)
   const ready = docs.filter((d) => outcomes.get(d.id)?.result === 'done').length
   const real = !practice
-  const canStart = ready > 0 && (practice || understood)
+  const permDocs = docs.filter((d) => outcomes.get(d.id)?.result === 'done' && outcomes.get(d.id)!.rows.some((r) => r.f === 'appsscript.json' && r.res !== 'unchanged'))
+  const canStart = ready > 0 && (practice || (understood && (!permDocs.length || permOk)))
 
   return (
-    <Modal labelledBy="confirm-title" onClose={onCancel}>
+    <Modal labelledBy="confirm-title" onClose={onCancel} fallbackFocus={fallbackFocus}>
       <div className={`flex items-center gap-2 px-4 py-3 text-white ${real ? 'bg-red-700' : 'bg-[#0033a0]'}`}>
         {real ? <Upload className="w-4 h-4" aria-hidden="true" /> : <FlaskConical className="w-4 h-4" aria-hidden="true" />}
         <h2 id="confirm-title" className="font-black text-[15px]">
@@ -117,6 +122,12 @@ export function ConfirmDialog({
             <span>I understand this replaces the scripts in {ready === 1 ? 'this document' : `these ${ready} documents`}.</span>
           </label>
         )}
+        {real && permDocs.length > 0 && (
+          <label className="flex items-start gap-2 cursor-pointer rounded-lg bg-amber-50 border border-amber-300 p-2 text-amber-900">
+            <input type="checkbox" checked={permOk} onChange={(e) => setPermOk(e.target.checked)} className="w-4 h-4 mt-0.5 accent-amber-700" />
+            <span>I approve the permissions change (appsscript.json) in {permDocs.length === 1 ? permDocs[0].name : `${permDocs.length} documents`}. If it adds new permissions without this, the app refuses.</span>
+          </label>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 border-t border-gray-200 bg-gray-50">
         <button type="button" onClick={onCancel} className={`ml-auto text-xs font-bold text-gray-700 border border-gray-500 rounded-lg px-3 py-2 bg-white hover:bg-gray-50 ${FOCUS_RING}`}>
@@ -124,9 +135,9 @@ export function ConfirmDialog({
         </button>
         <ActionButton
           enabled={canStart}
-          onClick={onStart}
+          onClick={() => onStart(permOk)}
           variant={real ? 'danger' : 'primary'}
-          why={!ready ? 'nothing to update' : 'tick “I understand” first'}
+          why={!ready ? 'nothing to update' : !understood ? 'tick “I understand” first' : 'approve the permissions change first'}
           className="px-4 py-2"
         >
           {practice ? 'Start practice run' : 'Update for real'} ({ready} document{ready === 1 ? '' : 's'})

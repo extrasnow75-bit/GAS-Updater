@@ -6,6 +6,8 @@ import { getAccessToken } from './googleAuth'
 import { googleApiMessage, MSG_UNREACHABLE } from './googleMessages'
 import { toRepoName, fromRepoName, type ScriptFile, type ScriptType } from '../../src/logic/scriptFiles'
 
+const MAX_RESPONSE_CHARS = 20_000_000
+
 async function g<T>(email: string, url: string, doing: string, service: string, init: RequestInit = {}): Promise<T> {
   const token = await getAccessToken(email)
   let res: Response
@@ -15,6 +17,7 @@ async function g<T>(email: string, url: string, doing: string, service: string, 
     throw new Error(MSG_UNREACHABLE)
   }
   const text = await res.text()
+  if (text.length > MAX_RESPONSE_CHARS) throw new Error(`Google sent back more than the app expects while ${doing}, so it was not used.`)
   if (!res.ok) throw Object.assign(new Error(googleApiMessage(service, doing, res.status, text)), { status: res.status })
   return (text ? JSON.parse(text) : {}) as T
 }
@@ -69,9 +72,8 @@ export async function listFolder(email: string, where: 'folder' | 'shared-with-m
   if (where === 'shared-with-me' && !id) parts.push('sharedWithMe = true')
   else parts.push(`'${q(id ?? 'root')}' in parents`)
   if (search.trim()) parts.push(`name contains '${q(search.trim())}'`)
-  const url = `${DRIVE}/files?q=${encodeURIComponent(parts.join(' and '))}&fields=files(${FIELDS})&pageSize=200&orderBy=folder,name&${ALL}`
-  const r = await g<{ files?: DriveFile[] }>(email, url, 'listing the files in a Drive folder', 'Drive API')
-  return r.files ?? []
+  const url = `${DRIVE}/files?q=${encodeURIComponent(parts.join(' and '))}&fields=nextPageToken,files(${FIELDS})&pageSize=200&orderBy=folder,name&${ALL}`
+  return pages(email, url, 'listing the files in a Drive folder', 1000)
 }
 
 /** Saves a backup as a JSON file in the script backups folder, tagged so it can be found again. */
@@ -88,8 +90,24 @@ export async function createJsonFile(email: string, folderId: string, name: stri
 
 export async function listBackups(email: string, folderId: string, docId: string): Promise<DriveFile[]> {
   const query = `'${q(folderId)}' in parents and trashed = false and appProperties has { key='gasUpdaterDocId' and value='${q(docId)}' }`
-  const r = await g<{ files?: DriveFile[] }>(email, `${DRIVE}/files?q=${encodeURIComponent(query)}&fields=files(${FIELDS},appProperties,createdTime)&orderBy=createdTime desc&pageSize=100&${ALL}`, 'listing the backups', 'Drive API')
-  return r.files ?? []
+  return pages(email, `${DRIVE}/files?q=${encodeURIComponent(query)}&fields=nextPageToken,files(${FIELDS},appProperties,createdTime)&orderBy=createdTime desc&pageSize=100&${ALL}`, 'listing the backups', 500)
+}
+
+/** Follows Drive's pages until there are no more, or `max` files. */
+async function pages(email: string, url: string, doing: string, max: number): Promise<DriveFile[]> {
+  const out: DriveFile[] = []
+  let token: string | undefined
+  do {
+    const r = await g<{ files?: DriveFile[]; nextPageToken?: string }>(email, token ? `${url}&pageToken=${encodeURIComponent(token)}` : url, doing, 'Drive API')
+    out.push(...(r.files ?? []))
+    token = r.nextPageToken
+  } while (token && out.length < max)
+  return out.slice(0, max)
+}
+
+/** What Undo needs to know about a backup before trusting it. */
+export async function getBackupMeta(email: string, id: string): Promise<DriveFile & { modifiedTime?: string; size?: string; lastModifyingUser?: { emailAddress?: string } }> {
+  return g(email, `${DRIVE}/files/${encodeURIComponent(id)}?fields=id,name,mimeType,parents,appProperties,createdTime,modifiedTime,size,lastModifyingUser(emailAddress)&supportsAllDrives=true`, 'checking the backup', 'Drive API')
 }
 
 export async function downloadJson<T>(email: string, id: string, doing: string): Promise<T> {

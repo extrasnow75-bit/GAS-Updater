@@ -173,7 +173,7 @@ handle('drive:list', (account, where, id, search) => {
 })
 handle('drive:resolve', (account, lines) => W.driveResolve(str(account, 320), strs(lines, 200)))
 handle('repos:load', (set) => W.loadRepos(setKey(set)))
-handle('docs:inspect', (account, ids) => W.inspect(str(account, 320), strs(ids)))
+handle('docs:inspect', (account, ids, set) => W.inspect(str(account, 320), strs(ids), setKey(set)))
 handle('docs:setScriptId', (docId, text) => W.setScriptId(str(docId, 200), str(text, 1000)))
 handle('run:update', (req) => {
   const r = req as UpdateRequest
@@ -182,7 +182,7 @@ handle('run:update', (req) => {
     if (v !== 'main' && v !== 'exp' && v !== 'keep' && v !== 'remove') throw new Error('Unexpected request from the window.')
     choices[str(k, 200)] = v
   }
-  return W.update({ set: setKey(r?.set), docId: str(r?.docId, 200), choices, practice: r?.practice !== false, runLabel: str(r?.runLabel, 100) })
+  return W.update({ set: setKey(r?.set), docId: str(r?.docId, 200), choices, practice: r?.practice !== false, runLabel: str(r?.runLabel, 100), allowPermChange: r?.allowPermChange === true })
 })
 handle('run:listBackups', (docId) => W.listBackups(str(docId, 200)))
 handle('run:undo', (docId, backupId, practice, label) => W.undo(str(docId, 200), str(backupId, 200), practice !== false, str(label, 100)))

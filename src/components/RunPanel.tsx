@@ -31,7 +31,8 @@ export interface RunSummary {
 
 const COLOUR = { success: 'text-green-400', error: 'text-red-400', warning: 'text-amber-400', info: 'text-gray-300' }
 
-export function RunPanel({ title, summary, lines, onClear }: { title: string; summary: RunSummary; lines: Line[]; onClear(): void }) {
+export function RunPanel({ title, summary, lines, onClear, idPrefix = 'run' }: { title: string; summary: RunSummary; lines: Line[]; onClear(): void; idPrefix?: string }) {
+  const titleId = `${idPrefix}-run-title`
   const [note, setNote] = useState('')
   const [exported, setExported] = useState('')
   const [exporting, setExporting] = useState(false)
@@ -77,8 +78,8 @@ export function RunPanel({ title, summary, lines, onClear }: { title: string; su
   )
 
   return (
-    <section className="space-y-4" aria-labelledby="run-title">
-      <h2 id="run-title" className="sr-only">{title} results</h2>
+    <section className="space-y-4" aria-labelledby={titleId}>
+      <h2 id={titleId} tabIndex={-1} className="sr-only">{title} results</h2>
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
@@ -98,8 +99,8 @@ export function RunPanel({ title, summary, lines, onClear }: { title: string; su
             </div>
           )}
         </div>
-        <div className="mt-4 h-2 bg-gray-100 rounded-full overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(summary.progress * 100)} aria-label={`${title} progress`}>
-          <div className={`h-full rounded-full transition-all ${summary.done ? 'bg-[#0033a0]' : 'bg-blue-400'}`} style={{ width: `${summary.progress * 100}%` }} />
+        <div className="mt-4 h-2 bg-gray-100 rounded-full overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(summary.progress * 100)} aria-valuetext={`${Math.round(summary.progress * 100)} percent${summary.done ? ', finished' : ''}`} aria-label={`${title} progress`}>
+          <div className="h-full rounded-full transition-all bg-[#0033a0]" style={{ width: `${summary.progress * 100}%` }} />
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600">
           <span>{summary.elapsed}</span>
@@ -157,7 +158,7 @@ export function RunPanel({ title, summary, lines, onClear }: { title: string; su
           <h3 className="text-xs font-black text-gray-300 uppercase tracking-widest">{title} Timeline</h3>
           <div className="flex items-center gap-1">
             <button type="button" onClick={() => void copy(lines.map((l) => (l.ts ? `[${l.ts}] ` : '    ') + l.msg).join('\n'), 'Logs')} className="text-xs font-bold text-gray-300 hover:text-white rounded px-2 py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-              Copy Logs
+              Copy logs
             </button>
             <button
               type="button"
@@ -170,7 +171,7 @@ export function RunPanel({ title, summary, lines, onClear }: { title: string; su
             </button>
           </div>
         </div>
-        <div ref={box} className="bg-[#0d0d1a] p-4 h-72 overflow-y-auto font-mono text-xs space-y-1 select-text" tabIndex={0} aria-label={`${title} timeline`}>
+        <div ref={box} className="bg-[#0d0d1a] p-4 h-72 overflow-y-auto font-mono text-xs space-y-1 select-text" tabIndex={0} role="log" aria-label={`${title} timeline`}>
           {lines.map((l, i) => (
             <div key={i} className="flex gap-2">
               <span className={`flex-shrink-0 ${l.ts ? 'text-gray-400' : 'invisible'}`} aria-hidden={!l.ts}>[{l.ts || '0:00:00 AM'}]</span>

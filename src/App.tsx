@@ -225,13 +225,13 @@ export default function App() {
           </div>
         </nav>
 
-        <main className="flex-1 overflow-auto relative" id="main">
+        <main className="flex-1 overflow-auto relative scroll-pb-28" id="main">
           <div className="max-w-2xl mx-auto pt-4 px-6 space-y-3.5">
             {settings.testCopyOnly && (
               <div className="flex items-start gap-2.5 rounded-xl border-2 border-amber-300 bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900">
                 <ShieldCheck className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
                 <p>
-                  <b>Safety switch on.</b> Check works on any document, but Update and Undo only change documents with “TEST COPY” in their name. You can turn this off in Initial setup.
+                  <b>Safety switch on.</b> Check and practice runs work on any document, but a real update or undo only changes documents with “TEST COPY” in their name. You can turn this off in Initial setup.
                 </p>
               </div>
             )}
@@ -258,7 +258,8 @@ export default function App() {
           ) : (
             <>
               <div className="max-w-2xl mx-auto pt-5 px-6">
-                <div role="tablist" aria-label="Which scripts to update" className="flex flex-wrap items-end gap-1 border-b-2 border-gray-300" onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const next = tab === 'bp' ? 'qz' : 'bp'; setTab(next); document.getElementById(`tab-${next}`)?.focus() } }}>
+                <div className="flex flex-wrap items-end gap-1 border-b-2 border-gray-300">
+                <div role="tablist" aria-label="Which scripts to update" className="flex flex-wrap items-end gap-1" onKeyDown={(e) => { const keys: Record<string, 'bp' | 'qz'> = { ArrowRight: tab === 'bp' ? 'qz' : 'bp', ArrowLeft: tab === 'bp' ? 'qz' : 'bp', Home: 'bp', End: 'qz' }; const next = keys[e.key]; if (next) { e.preventDefault(); setTab(next); document.getElementById(`tab-${next}`)?.focus() } }}>
                   {(['bp', 'qz'] as const).map((k) => {
                     const Icon = k === 'bp' ? FileText : ListChecks
                     const n = docs.filter((d) => d.type === TABS[k].docType).length
@@ -273,12 +274,15 @@ export default function App() {
                       </button>
                     )
                   })}
+                </div>
+                <span role="status" className="ml-auto self-center text-[11.5px] text-gray-700 inline-flex items-center gap-1.5 pb-1">
                   {busy[tab === 'bp' ? 'qz' : 'bp'] && (
-                    <span className="ml-auto self-center text-[11.5px] text-gray-700 inline-flex items-center gap-1.5 pb-1">
+                    <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                       {tab === 'bp' ? 'Quiz Formatter' : 'Blueprint Tools'} is busy…
-                    </span>
+                    </>
                   )}
+                </span>
                 </div>
               </div>
               {(['bp', 'qz'] as const).map((k) => (
@@ -335,7 +339,16 @@ export default function App() {
           </div>
           <div className="p-4 text-[13px] text-gray-700 space-y-2">
             <p>The Help Center article comes later, as in the other eCampus apps.</p>
-            <p>To try the app safely: keep the safety switch on, add a document with “TEST COPY” in its name, run Check, then a practice run, then a real update, then Undo from backup.</p>
+            <p className="font-bold">To try the app safely:</p>
+            <ol className="list-decimal pl-5 space-y-1">
+              <li>Keep the safety switch in Initial setup on.</li>
+              <li>Add a copy of a blueprint with “TEST COPY” in its name.</li>
+              <li>Choose <b>Check selected</b>.</li>
+              <li>If it says “Script not found”: in the document choose Extensions → Apps Script, copy the address from the browser’s address bar, paste it in the document’s row and choose <b>Save</b>.</li>
+              <li>Choose <b>Update selected (practice)</b> and read what would change.</li>
+              <li>Choose <b>Update for real…</b>, tick “I understand” and start.</li>
+              <li>Try <b>Undo from backup</b>, then run Check again.</li>
+            </ol>
           </div>
         </Modal>
       )}

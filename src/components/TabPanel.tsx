@@ -113,6 +113,7 @@ export function TabPanel({
   const [pasted, setPasted] = useState('')
   const [note, setNote] = useState('')
   const [scriptDrafts, setScriptDrafts] = useState<Record<string, string>>({})
+  const [sidState, setSidState] = useState<Record<string, { saving?: boolean; error?: string }>>({})
   const [now, setNow] = useState(Date.now())
 
   const running = !!run && run.finished === undefined
@@ -135,8 +136,9 @@ export function TabPanel({
   const loaded = REPO_KEYS.filter((k) => reposRes?.repos[k])
   const compared = useMemo(() => loaded.filter((k) => wantCompare.has(k)), [loaded.join(), wantCompare])
   const choiceOf = useCallback((id: string) => choices[id] ?? DEFAULT_CHOICE, [choices])
-  const tickedDocs = docs.filter((d) => ticked.has(d.id))
-  const checkedDocs = docs.filter((d) => d.checked)
+  const tickedDocs = useMemo(() => docs.filter((d) => ticked.has(d.id)), [docs, ticked])
+  const checkedDocs = useMemo(() => docs.filter((d) => d.checked), [docs])
+  const isProtected = useCallback((d: Doc) => testCopyOnly && !/TEST COPY/i.test(d.name), [testCopyOnly])
   const counts = useMemo(() => checkCounts(checkedDocs, repos, compared), [checkedDocs, repos, compared])
   const isBp = cfg.set === 'bp'
 
@@ -144,16 +146,26 @@ export function TabPanel({
   const push = (ls: Line[], step = 0) => setRun((r) => (r ? { ...r, lines: [...r.lines, ...ls], done: r.done + step } : r))
   const startRun = (kind: Run['kind'], total: number, first: string, prac = false): void => {
     setRunKey((k) => k + 1)
+    announce(first)
     setRun({ kind, practice: prac, total, done: 0, started: Date.now(), lines: [{ ts: clock(), msg: first, kind: 'info' }], label: localStamp(new Date()), updates: new Map(), undos: new Map() })
   }
   const finish = (ls: Line[]) => setRun((r) => (r ? { ...r, lines: [...r.lines, ...ls], done: r.total, finished: Date.now() } : r))
 
-  /** Reads documents' scripts again, without a timeline (after an update or undo). */
-  const refresh = async (ids: string[]) => {
+  /** Reads documents' scripts again, without a timeline (after an update or undo). Returns the new states. */
+  const refresh = async (ids: string[]): Promise<Doc[]> => {
+    const out: Doc[] = []
     for (const d of docs.filter((x) => ids.includes(x.id))) {
-      const [res] = await window.api.docs.inspect(d.account, [d.id]).catch(() => [])
-      if (res) patchDoc(d.id, { checked: true, state: res.state, canEdit: res.canEdit, message: res.message, files: res.files, scriptId: res.scriptId, name: res.name })
+      let next: Doc
+      try {
+        const [res] = await window.api.docs.inspect(d.account, [d.id], cfg.set)
+        next = { ...d, checked: true, state: res.state, canEdit: res.canEdit, message: res.message, files: res.files, scriptId: res.scriptId, name: res.name }
+      } catch (e) {
+        next = { ...d, checked: true, state: 'error', files: undefined, message: `The script could not be read again after the change, so its status is not known. Run Check again. ${cleanErrorMessage(String((e as Error)?.message ?? e))}` }
+      }
+      patchDoc(d.id, next)
+      out.push(next)
     }
+    return out
   }
 
   const loadRepos = async (): Promise<ReposResult> => {
@@ -185,7 +197,7 @@ export function TabPanel({
     for (const d of ds) {
       let next: Doc
       try {
-        const [res] = await window.api.docs.inspect(d.account, [d.id])
+        const [res] = await window.api.docs.inspect(d.account, [d.id], cfg.set)
         next = { ...d, checked: true, state: res.state, canEdit: res.canEdit, message: res.message, files: res.files, scriptId: res.scriptId, name: res.name, url: res.url || d.url }
       } catch (e) {
         next = { ...d, checked: true, state: 'error', message: cleanErrorMessage(String((e as Error)?.message ?? e)), files: undefined }
@@ -196,13 +208,24 @@ export function TabPanel({
     }
     const c = checkCounts(after, reposNow, cmp)
     finish([{ ts: clock(), msg: checkSentence(c), kind: c.cannot ? 'warning' : 'success' }])
-    setTicked(new Set(after.filter((d) => statusOf(d, reposNow, cmp) === 'out').map((d) => d.id)))
+    // Keep ticked what still needs something from the person: out of date, or its script ID to paste.
+    setTicked(new Set(after.filter((d) => ['out', 'none'].includes(statusOf(d, reposNow, cmp))).map((d) => d.id)))
     announce(`Check finished. ${checkSentence(c)}`)
   }
 
-  const pendingOutcomes = useMemo(() => new Map(tickedDocs.map((d) => [d.id, outcomeFor(d, repos, choiceOf(d.id))])), [tickedDocs, repos, choiceOf])
+  const pendingOutcomes = useMemo(
+    () =>
+      new Map(
+        tickedDocs.map((d) => {
+          const o = outcomeFor(d, repos, choiceOf(d.id))
+          // The safety switch: say so before "I understand", not one refusal at a time afterwards.
+          return [d.id, !practice && o.result === 'done' && isProtected(d) ? { ...o, result: 'skipped' as const, message: 'Protected by the safety switch: there is no “TEST COPY” in its name, so only a practice run is allowed.' } : o]
+        }),
+      ),
+    [tickedDocs, repos, choiceOf, practice, isProtected],
+  )
 
-  const runUpdate = async () => {
+  const runUpdate = async (permApproved = false) => {
     setConfirming(false)
     const ds = tickedDocs.filter((d) => pendingOutcomes.get(d.id)?.result === 'done')
     const prac = practice
@@ -216,23 +239,29 @@ export function TabPanel({
       const o = pendingOutcomes.get(d.id)!
       let r: UpdateResult
       try {
-        r = await window.api.run.update({ set: cfg.set, docId: d.id, choices: choicesFor(o.rows), practice: prac, runLabel: label })
+        r = await window.api.run.update({ set: cfg.set, docId: d.id, choices: choicesFor(o.rows), practice: prac, runLabel: label, allowPermChange: permApproved })
       } catch (e) {
         r = { result: 'error', message: cleanErrorMessage(String((e as Error)?.message ?? e)), rows: [] }
       }
       if (r.result === 'done') ok++
       if (r.result === 'error' || r.result === 'refused') failed++
-      if (r.result === 'done' && !prac) changed.push(d.id)
+      // A failed write still has a backup, so the document may have changed: read it again too.
+      if (!prac && (r.result === 'done' || r.backup)) changed.push(d.id)
       setRun((x) => (x ? { ...x, updates: new Map(x.updates).set(d.id, r) } : x))
       push(resultLines(d.name, r, prac), 1)
     }
+    if (changed.length) {
+      push([{ ts: clock(), msg: 'Reading the changed scripts again…', kind: 'info' }])
+      const now = await refresh(changed)
+      push(now.map((x) => ({ ts: '', msg: `"${x.name}" now: ${PILLS[statusOf(x, repos, compared)][0]}`, kind: 'info' as const })))
+    }
+    if (!prac) setPractice(true)
     finish([
       { ts: clock(), msg: prac ? `Practice run: ${plural(ok, 'document')} would be updated. Nothing was changed.` : `${plural(ok, 'document')} updated.`, kind: 'success' },
       ...(failed ? [{ ts: clock(), msg: `${plural(failed, 'document')} not updated.`, kind: 'warning' as const }] : []),
     ])
-    announce(prac ? `Practice run finished: ${plural(ok, 'document')} would be updated.` : `Update finished: ${plural(ok, 'document')} updated.`)
+    announce(prac ? `Practice run finished: ${plural(ok, 'document')} would be updated.` : `Update finished: ${plural(ok, 'document')} updated. Practice run is on again.`)
     onAfterRun()
-    if (changed.length) void refresh(changed)
   }
 
   const runUndo = async (picks: { doc: Doc; backup: BackupInfo }[], prac: boolean) => {
@@ -249,14 +278,18 @@ export function TabPanel({
         r = { result: 'error', message: cleanErrorMessage(String((e as Error)?.message ?? e)), changes: [] }
       }
       if (r.result === 'done') ok++
-      if (r.result === 'done' && !prac) changed.push(doc.id)
+      if (!prac && (r.result === 'done' || r.backup)) changed.push(doc.id)
       setRun((x) => (x ? { ...x, undos: new Map(x.undos).set(doc.id, { r, backup }) } : x))
       push(undoResultLines(doc.name, backup.name, r, prac), 1)
+    }
+    if (changed.length) {
+      push([{ ts: clock(), msg: 'Reading the changed scripts again…', kind: 'info' }])
+      const now = await refresh(changed)
+      push(now.map((x) => ({ ts: '', msg: `"${x.name}" now: ${PILLS[statusOf(x, repos, compared)][0]}`, kind: 'info' as const })))
     }
     finish([{ ts: clock(), msg: prac ? `Practice run: ${plural(ok, 'document')} would be put back. Nothing was changed.` : `${plural(ok, 'document')} put back from backup.`, kind: 'success' }])
     announce(prac ? 'Undo practice run finished.' : 'Undo from backup finished.')
     onAfterRun()
-    if (changed.length) void refresh(changed)
   }
 
   const exportRows = useMemo(() => {
@@ -291,7 +324,7 @@ export function TabPanel({
         elapsed,
         wrong: [
           ...(counts.perm.length ? [{ cause: 'You can view these documents but not edit them.', fix: 'Ask the owner for edit access, or switch to the account that has it, then run Check again.', docs: counts.perm }] : []),
-          ...(counts.none.length ? [{ cause: 'Their script was not found.', fix: 'Open each document once (so it can record its script), or paste its script ID in its row below.', docs: counts.none }] : []),
+          ...(counts.none.length ? [{ cause: 'Their script was not found.', fix: 'In each document choose Extensions → Apps Script, copy the address from the browser’s address bar, and paste it in that document’s row below.', docs: counts.none }] : []),
           ...(counts.error.length ? [{ cause: 'Something went wrong reading them.', fix: 'See the message in each row below.', docs: counts.error }] : []),
         ],
       }
@@ -307,7 +340,16 @@ export function TabPanel({
       done,
       progress,
       elapsed,
-      wrong: [],
+      wrong: (() => {
+        const entries = run.kind === 'update' ? [...run.updates.entries()].map(([id, r]) => [id, r] as const) : [...run.undos.entries()].map(([id, u]) => [id, u.r] as const)
+        const names = (pick: (r: UpdateResult | UndoResult) => boolean) => entries.filter(([, r]) => pick(r)).map(([id]) => docs.find((d) => d.id === id)?.name ?? id)
+        const refused = names((r) => r.result === 'refused')
+        const failed = names((r) => r.result === 'error')
+        return [
+          ...(refused.length ? [{ cause: 'These were not changed, on purpose.', fix: 'The reason is in each document’s row below (for example the safety switch, or the script changed since Check).', docs: refused }] : []),
+          ...(failed.length ? [{ cause: 'Something went wrong with these.', fix: 'See the message in each document’s row below. Where a backup was saved, the script may have changed: Check shows where it stands.', docs: failed }] : []),
+        ]
+      })(),
       exportRows,
       practice: run.practice,
       historyUrl: historyId ? `https://docs.google.com/spreadsheets/d/${historyId}/edit` : undefined,
@@ -360,13 +402,20 @@ export function TabPanel({
 
   const saveScriptId = async (d: Doc) => {
     const text = scriptDrafts[d.id] ?? ''
+    setSidState((s) => ({ ...s, [d.id]: { saving: true } }))
     try {
       await window.api.docs.setScriptId(d.id, text)
+      announce(`Script saved for ${d.name}. Checking it…`)
+      const [now] = await refresh([d.id])
       setScriptDrafts((s) => ({ ...s, [d.id]: '' }))
-      patchDoc(d.id, { message: 'Script ID saved. Checking…' })
-      await refresh([d.id])
+      setSidState((s) => ({ ...s, [d.id]: {} }))
+      setTicked((t) => new Set(t).add(d.id))
+      const label = now ? PILLS[statusOf(now, repos, compared)][0] : 'Not checked'
+      announce(`${d.name}: ${label}.`)
+      // The paste box goes away once the script is found: keep focus on this document's tick box.
+      setTimeout(() => document.getElementById(`tick-${d.id}`)?.focus(), 50)
     } catch (e) {
-      patchDoc(d.id, { message: cleanErrorMessage(String((e as Error)?.message ?? e)) })
+      setSidState((s) => ({ ...s, [d.id]: { error: cleanErrorMessage(String((e as Error)?.message ?? e)) } }))
     }
   }
 
@@ -385,6 +434,7 @@ export function TabPanel({
   return (
     <>
       <section className="max-w-2xl mx-auto pt-4 pb-4 px-6 space-y-3.5" aria-labelledby={`${cfg.set}-docs-heading`}>
+        <h2 className="sr-only">{cfg.title}</h2>
         {cfg.notReadyNote && (
           <div className="flex items-start gap-2.5 rounded-xl border-2 border-amber-300 bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900">
             <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden="true" />
@@ -402,7 +452,7 @@ export function TabPanel({
             <p className="text-[13px] text-gray-600 mb-2.5">
               Choose the {isBp ? 'blueprints whose Blueprint Tools scripts' : 'quiz question documents whose Quiz Formatter script'} you want to check and update. They all go into the one list below, without duplicates.
             </p>
-            <label className="text-[13px] font-bold block mb-1" htmlFor={`${cfg.set}-cycle`}>By design cycle</label>
+            <label className="text-[13px] font-bold block mb-1" htmlFor={`${cfg.set}-cycle`}>By design cycle <span className="font-normal text-gray-600">(coming later)</span></label>
             <div className="flex gap-2">
               <select id={`${cfg.set}-cycle`} disabled className="flex-1 min-w-0 border-2 border-gray-300 rounded-xl px-3 py-2.5 text-sm bg-gray-50 text-gray-600">
                 <option>Comes once the live multi-semester list is connected</option>
@@ -480,7 +530,7 @@ export function TabPanel({
                     {openTables.size >= tableDocs.length ? 'Close all tool tables' : 'Open all tool tables'}
                   </button>
                 )}
-                <button type="button" onClick={() => { setDocs((all) => all.filter((d) => d.type !== cfg.docType)); setTicked(new Set()); known.current.clear(); setRun(null) }} className={`text-[11px] font-bold text-gray-700 underline rounded ${FOCUS_RING}`}>
+                <button type="button" onClick={() => { setDocs((all) => all.filter((d) => d.type !== cfg.docType)); setTicked(new Set()); known.current.clear(); setRun(null); announce('List cleared.'); setTimeout(() => document.getElementById(`${cfg.set}-docs-heading`)?.focus(), 50) }} className={`text-[11px] font-bold text-gray-700 underline rounded ${FOCUS_RING}`}>
                   Clear list
                 </button>
               </div>
@@ -506,12 +556,12 @@ export function TabPanel({
                   return (
                     <li key={d.id} className="border-t border-gray-100 first:border-t-0 px-3 py-2.5">
                       <div className="flex items-start gap-2.5">
-                        <input type="checkbox" checked={ticked.has(d.id)} onChange={() => setTicked((t) => { const n = new Set(t); if (n.has(d.id)) n.delete(d.id); else n.add(d.id); return n })} className="w-4 h-4 mt-0.5 accent-[#0033a0] flex-shrink-0" aria-label={d.name} />
+                        <input id={`tick-${d.id}`} type="checkbox" checked={ticked.has(d.id)} onChange={() => setTicked((t) => { const n = new Set(t); if (n.has(d.id)) n.delete(d.id); else n.add(d.id); return n })} className="w-4 h-4 mt-0.5 accent-[#0033a0] flex-shrink-0" aria-label={d.name} />
                         <FileText className="w-4 h-4 mt-0.5 text-blue-600 flex-shrink-0" aria-hidden="true" />
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <h4 className="text-[13.5px] font-black [overflow-wrap:anywhere]">{d.name}</h4>
-                            {testCopyOnly && !/TEST COPY/i.test(d.name) && <Pill className="bg-gray-100 text-gray-800">Practice only (not a TEST COPY)</Pill>}
+                            {isProtected(d) && <Pill className="bg-gray-100 text-gray-800">Protected by safety switch: no TEST COPY in name</Pill>}
                           </div>
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-600 mt-0.5">
                             <span className="[overflow-wrap:anywhere]">{d.account}</span>
@@ -554,12 +604,25 @@ export function TabPanel({
                             <p className={`text-xs mt-0.5 ${st === 'perm' ? 'text-red-700' : 'text-gray-700'}`}><ErrorText message={noteOf(d, repos, compared)} /></p>
                           ) : null}
                           {st === 'none' && !u && (
-                            <div className="mt-1.5 flex flex-wrap gap-2 items-center">
-                              <label className="sr-only" htmlFor={`sid-${d.id}`}>Script ID or Apps Script editor address for {d.name}</label>
-                              <input id={`sid-${d.id}`} value={scriptDrafts[d.id] ?? ''} onChange={(e) => setScriptDrafts((s) => ({ ...s, [d.id]: e.target.value }))} placeholder="Paste the Apps Script editor address (…/projects/…/edit)" className="flex-1 min-w-[14rem] border-2 border-gray-500 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#0033a0]" />
-                              <ActionButton enabled={!!scriptDrafts[d.id]?.trim()} onClick={() => void saveScriptId(d)} variant="outline" why="paste the address first" className="px-3 py-1 text-xs">
-                                Save script ID
-                              </ActionButton>
+                            <div className="mt-1.5">
+                              <div className="flex flex-wrap gap-2 items-center">
+                                <label className="sr-only" htmlFor={`sid-${d.id}`}>Apps Script editor address for {d.name}</label>
+                                <input
+                                  id={`sid-${d.id}`}
+                                  value={scriptDrafts[d.id] ?? ''}
+                                  onChange={(e) => setScriptDrafts((s) => ({ ...s, [d.id]: e.target.value }))}
+                                  aria-invalid={!!sidState[d.id]?.error}
+                                  aria-describedby={sidState[d.id]?.error ? `sid-err-${d.id}` : undefined}
+                                  placeholder="Paste the Apps Script editor address (…/projects/…/edit)"
+                                  className="flex-1 min-w-[14rem] border-2 border-gray-500 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-blue-200"
+                                />
+                                <ActionButton enabled={!!scriptDrafts[d.id]?.trim() && !sidState[d.id]?.saving} onClick={() => void saveScriptId(d)} variant="outline" why={sidState[d.id]?.saving ? 'checking the script' : 'paste the address first'} className="px-3 py-1 text-xs inline-flex items-center gap-1">
+                                  {sidState[d.id]?.saving ? <><Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />Checking…</> : <>Save<span className="sr-only"> script address for {d.name}</span></>}
+                                </ActionButton>
+                              </div>
+                              <div role="alert">
+                                {sidState[d.id]?.error && <p id={`sid-err-${d.id}`} className="mt-1 text-xs text-red-800"><ErrorText message={sidState[d.id]!.error!} /></p>}
+                              </div>
                             </div>
                           )}
                         </div>
@@ -592,7 +655,7 @@ export function TabPanel({
           )}
         </fieldset>
 
-        {summary && <RunPanel key={runKey} title={run!.kind === 'check' ? 'Check' : run!.kind === 'undo' ? 'Undo' : 'Update'} summary={summary} lines={run!.lines} onClear={() => setRun(null)} />}
+        {summary && <RunPanel key={runKey} idPrefix={cfg.set} title={run!.kind === 'check' ? 'Check' : run!.kind === 'undo' ? 'Undo' : 'Update'} summary={summary} lines={run!.lines} onClear={() => setRun(null)} />}
       </section>
 
       {docs.length > 0 && (
@@ -607,8 +670,8 @@ export function TabPanel({
               <ActionButton enabled={canCheck} onClick={() => void runCheck()} variant="outline" why={!account ? 'sign in to Google first' : running || busyElsewhere ? 'wait for the current run to finish' : 'tick at least one document'} className="px-4 py-2">
                 Check selected
               </ActionButton>
-              <ActionButton enabled={canUpdate} onClick={() => setConfirming(true)} variant={practice ? 'primary' : 'danger'} why={!cfg.canUpdate ? 'this tab is not ready for updates yet' : running || busyElsewhere ? 'wait for the current run to finish' : 'run Check on the ticked documents first'} className="px-4 py-2">
-                {practice ? 'Update selected (practice)' : 'Update selected'}
+              <ActionButton enabled={canUpdate} onClick={() => setConfirming(true)} variant={practice ? 'primary' : 'danger'} why={!cfg.canUpdate ? 'this tab is not ready for updates yet' : running || busyElsewhere ? 'wait for the current run to finish' : !reposRes ? 'run Check first' : 'tick at least one checked document that is out of date'} className="px-4 py-2">
+                {practice ? 'Update selected (practice)' : 'Update selected (for real)'}
               </ActionButton>
             </div>
           </div>
@@ -624,7 +687,8 @@ export function TabPanel({
           practice={practice}
           onPractice={setPractice}
           onCancel={() => setConfirming(false)}
-          onStart={() => void runUpdate()}
+          onStart={(permApproved) => void runUpdate(permApproved)}
+          fallbackFocus={() => document.getElementById(`${cfg.set}-docs-heading`)}
           onGoTo={(id) => {
             setConfirming(false)
             setOpenTables((s) => new Set(s).add(id))
@@ -636,7 +700,7 @@ export function TabPanel({
           }}
         />
       )}
-      {undoReq && <UndoDialog items={undoReq.items} startPractice={undoReq.practice} onCancel={() => setUndoReq(null)} onStart={(p, prac) => void runUndo(p, prac)} />}
+      {undoReq && <UndoDialog items={undoReq.items} startPractice={undoReq.practice} onCancel={() => setUndoReq(null)} onStart={(p, prac) => void runUndo(p, prac)} fallbackFocus={() => document.getElementById(`${cfg.set}-docs-heading`)} />}
     </>
   )
 }
