@@ -297,6 +297,7 @@ export default function App() {
                     onOpenPicker={() => setPicker({ mode: 'documents', forType: TABS[k].docType })}
                     onChooseTemplate={() => setPicker({ mode: 'single', kind: 'doc', field: TABS[k].templateField, title: PICK_TITLE[TABS[k].templateField] })}
                     onPaste={(t) => paste(t, TABS[k].docType)}
+                    onAfterRun={() => void window.api.settings.get().then(setSettings).catch(() => undefined)}
                   />
                 </div>
               ))}

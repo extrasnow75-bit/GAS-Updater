@@ -37,6 +37,22 @@ export function normalise(source: string): string {
   return source.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n+$/, '\n')
 }
 
+/** JSON with its keys in a fixed order, so spacing and key order do not count as a change. */
+function canonicalJson(source: string): string | null {
+  try {
+    const sort = (v: unknown): unknown =>
+      Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, sort((v as Record<string, unknown>)[k])])) : v
+    return JSON.stringify(sort(JSON.parse(source)))
+  } catch {
+    return null
+  }
+}
+
+/** What counts as "the same content": settings files by meaning, code by text. */
+export function contentKey(file: { type: ScriptType | string; source: string }): string {
+  return fingerprint(file.type === 'JSON' ? canonicalJson(file.source) ?? file.source : file.source)
+}
+
 /** A short fingerprint of a file's content (FNV-1a, 2 x 32-bit), for comparing only. */
 export function fingerprint(source: string): string {
   const s = normalise(source)
@@ -95,7 +111,7 @@ const NEEDS: [RegExp, string][] = [
 ]
 
 export function facts(file: ScriptFile): FileVersion {
-  const v: FileVersion = { s: parseStamp(file.source), v: fingerprint(file.source) }
+  const v: FileVersion = { s: parseStamp(file.source), v: contentKey(file) }
   if (file.type === 'JSON') {
     v.scopes = scopeNames(file.source)
     return v

@@ -54,7 +54,7 @@ export interface DriveFile {
   parents?: string[]
 }
 const FIELDS = 'id,name,mimeType,capabilities(canEdit),webViewLink,parents'
-const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true'
+const ALL = 'supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives'
 
 export async function getFile(email: string, id: string, doing: string): Promise<DriveFile> {
   return g(email, `${DRIVE}/files/${encodeURIComponent(id)}?fields=${FIELDS}&supportsAllDrives=true`, doing, 'Drive API')

@@ -9,7 +9,7 @@ import * as G from './google'
 import { readSecure, writeSecure, clearSecure } from './secureStore'
 import { readSettings, updateSettings } from './settings'
 import { details, SUPPORT_CONTACT } from './googleMessages'
-import { fingerprint, toFileSet, parseStamp, type ScriptFile } from '../../src/logic/scriptFiles'
+import { contentKey, toFileSet, parseStamp, type ScriptFile } from '../../src/logic/scriptFiles'
 import { assemble } from '../../src/logic/assemble'
 import type { Choice, RepoKey } from '../../src/logic/compare'
 import type { BackupInfo, ChosenFile, DriveItem, DriveKind, FileField, FileRow, InspectedDoc, ReposResult, Settings, SetKey, UndoResult, UpdateRequest, UpdateResult } from '../../src/logic/apiTypes'
@@ -139,7 +139,7 @@ export function setScriptId(docId: string, text: string): void {
   updateSettings({ scriptIds: { ...(readSettings().scriptIds ?? {}), [docId]: id } })
 }
 
-async function findScript(account: string, doc: G.DriveFile): Promise<{ scriptId: string } | { message: string }> {
+async function findScript(account: string, doc: G.DriveFile): Promise<{ scriptId: string } | { message: string; error?: boolean }> {
   const pasted = readSettings().scriptIds?.[doc.id]
   let scriptId = pasted ?? null
   if (!scriptId && kindOf(doc.mimeType) === 'doc') scriptId = await G.stampedScriptId(account, doc.id, doc.name).catch(() => null)
@@ -149,7 +149,9 @@ async function findScript(account: string, doc: G.DriveFile): Promise<{ scriptId
     if (p.parentId !== doc.id) return { message: `The script ID on record belongs to a different document, so it was not used. Paste this document’s own script ID.${details(`script ${scriptId} parent ${p.parentId ?? 'none'}`)}` }
     return { scriptId }
   } catch (e) {
-    return { message: (e as Error).message }
+    const err = e as Error & { status?: number }
+    // A 404 means the ID points at nothing: treat it as "not found" so a new ID can be pasted.
+    return err.status === 404 ? { message: `The script ID on record could not be opened. Paste this document’s script ID again.${details(err.message)}` } : { message: err.message, error: true }
   }
 }
 
@@ -166,7 +168,7 @@ export async function inspect(account: string, docIds: string[]): Promise<Inspec
     const base = { id, name: file.name, url: urlOf(file), account, canEdit: !!file.capabilities?.canEdit }
     const found = await findScript(account, file)
     if ('message' in found) {
-      out.push({ ...base, state: 'none', message: found.message })
+      out.push({ ...base, state: found.error ? 'error' : 'none', message: found.message })
       continue
     }
     try {
@@ -186,10 +188,11 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const stampOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}`
 const backupName = (docName: string, d: Date) => `${docName} script backup ${stampOf(d)}`
 
-function guard(docId: string): { name: string; url: string; account: string; scriptId: string } {
+function guard(docId: string, practice: boolean): { name: string; url: string; account: string; scriptId: string } {
   const doc = inspected.get(docId)
   if (!doc) throw Object.assign(new Error('Run Check on this document first.'), { refused: true })
-  if (getSettings().testCopyOnly && !/TEST COPY/i.test(doc.name))
+  // A practice run changes nothing, so it is allowed on any checked document.
+  if (!practice && getSettings().testCopyOnly && !/TEST COPY/i.test(doc.name))
     throw Object.assign(new Error(`Not changed: “${doc.name}” does not have TEST COPY in its name, and the safety switch in Initial setup only allows changes to test copies.`), { refused: true })
   return doc
 }
@@ -225,14 +228,14 @@ async function saveBackup(doc: { name: string; account: string; scriptId: string
 
 async function readBackAndCompare(doc: { name: string; account: string; scriptId: string }, expected: ScriptFile[]): Promise<boolean> {
   const now = await G.getContent(doc.account, doc.scriptId, `checking the script in “${doc.name}”`)
-  const want = new Map(expected.map((f) => [f.name, fingerprint(f.source)]))
-  return now.length === expected.length && now.every((f) => want.get(f.name) === fingerprint(f.source))
+  const want = new Map(expected.map((f) => [f.name, contentKey(f)]))
+  return now.length === expected.length && now.every((f) => want.get(f.name) === contentKey(f))
 }
 
 export async function update(req: UpdateRequest): Promise<UpdateResult> {
   let doc: ReturnType<typeof guard>
   try {
-    doc = guard(req.docId)
+    doc = guard(req.docId, req.practice)
   } catch (e) {
     return { result: 'refused', message: (e as Error).message, rows: [] }
   }
@@ -269,7 +272,7 @@ export async function listBackups(docId: string): Promise<BackupInfo[]> {
 export async function undo(docId: string, backupId: string, practice: boolean, runLabel: string): Promise<UndoResult> {
   let doc: ReturnType<typeof guard>
   try {
-    doc = guard(docId)
+    doc = guard(docId, practice)
   } catch (e) {
     return { result: 'refused', message: (e as Error).message, changes: [] }
   }
@@ -286,7 +289,7 @@ export async function undo(docId: string, backupId: string, practice: boolean, r
     for (const name of new Set([...cur.keys(), ...back.keys()])) {
       const c = cur.get(name)
       const bk = back.get(name)
-      if (c && bk && fingerprint(c.source) === fingerprint(bk.source)) continue
+      if (c && bk && contentKey(c) === contentKey(bk)) continue
       changes.push({ f: name, what: c && bk ? 'back' : bk ? 'restored' : 'removed', stamp: parseStamp((bk ?? c)!.source) })
     }
     if (!changes.length) return { result: 'nochange', changes }

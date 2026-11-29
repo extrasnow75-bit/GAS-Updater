@@ -82,6 +82,7 @@ export function TabPanel({
   onOpenPicker,
   onChooseTemplate,
   onPaste,
+  onAfterRun,
 }: {
   cfg: TabConfig
   docs: Doc[]
@@ -96,6 +97,8 @@ export function TabPanel({
   onOpenPicker(): void
   onChooseTemplate(): void
   onPaste(text: string): Promise<string>
+  /** Called after a run that may have created the update history sheet. */
+  onAfterRun(): void
 }) {
   const [ticked, setTicked] = useState<Set<string>>(new Set())
   const [choices, setChoices] = useState<Record<string, DocChoice>>({})
@@ -228,6 +231,7 @@ export function TabPanel({
       ...(failed ? [{ ts: clock(), msg: `${plural(failed, 'document')} not updated.`, kind: 'warning' as const }] : []),
     ])
     announce(prac ? `Practice run finished: ${plural(ok, 'document')} would be updated.` : `Update finished: ${plural(ok, 'document')} updated.`)
+    onAfterRun()
     if (changed.length) void refresh(changed)
   }
 
@@ -251,6 +255,7 @@ export function TabPanel({
     }
     finish([{ ts: clock(), msg: prac ? `Practice run: ${plural(ok, 'document')} would be put back. Nothing was changed.` : `${plural(ok, 'document')} put back from backup.`, kind: 'success' }])
     announce(prac ? 'Undo practice run finished.' : 'Undo from backup finished.')
+    onAfterRun()
     if (changed.length) void refresh(changed)
   }
 
@@ -306,7 +311,13 @@ export function TabPanel({
       exportRows,
       practice: run.practice,
       historyUrl: historyId ? `https://docs.google.com/spreadsheets/d/${historyId}/edit` : undefined,
-      onExport: account ? async (rows: string[][]) => (await window.api.run.exportRun(account, `${run.kind === 'undo' ? 'Undo' : 'Update'} ${run.label.replace(':', '.')}`, rows)).url : undefined,
+      onExport: account
+        ? async (rows: string[][]) => {
+            const url = (await window.api.run.exportRun(account, `${run.kind === 'undo' ? 'Undo' : 'Update'} ${run.label.replace(':', '.')}`, rows)).url
+            onAfterRun()
+            return url
+          }
+        : undefined,
       onUpdateForReal:
         run.kind === 'update' && run.practice && cfg.canUpdate
           ? () => {
@@ -500,7 +511,7 @@ export function TabPanel({
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <h4 className="text-[13.5px] font-black [overflow-wrap:anywhere]">{d.name}</h4>
-                            {testCopyOnly && !/TEST COPY/i.test(d.name) && <Pill className="bg-gray-100 text-gray-800">Check only (not a TEST COPY)</Pill>}
+                            {testCopyOnly && !/TEST COPY/i.test(d.name) && <Pill className="bg-gray-100 text-gray-800">Practice only (not a TEST COPY)</Pill>}
                           </div>
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-600 mt-0.5">
                             <span className="[overflow-wrap:anywhere]">{d.account}</span>

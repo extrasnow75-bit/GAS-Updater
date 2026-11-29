@@ -5,7 +5,7 @@
  */
 import type { Choice, RepoKey } from './compare'
 import type { FileRow } from './apiTypes'
-import { fingerprint, parseStamp, type ScriptFile } from './scriptFiles'
+import { contentKey, parseStamp, type ScriptFile } from './scriptFiles'
 
 const VALID: Choice[] = ['main', 'exp', 'keep', 'remove']
 
@@ -26,7 +26,7 @@ export function assemble(current: ScriptFile[], choices: Record<string, Choice>,
     const before = cur.get(name)
     if (!before && !next) continue
     if (next) final.push(next)
-    const res: FileRow['res'] = !next ? 'removed' : !before ? 'added' : fingerprint(before.source) === fingerprint(next.source) ? 'unchanged' : 'updated'
+    const res: FileRow['res'] = !next ? 'removed' : !before ? 'added' : contentKey(before) === contentKey(next) ? 'unchanged' : 'updated'
     rows.push({ f: name, res, src: ch, stamp: parseStamp((next ?? before)!.source) })
   }
   if (!final.some((f) => f.type === 'JSON')) throw new Error('Not changed: the result would have no appsscript.json, which every script needs.')

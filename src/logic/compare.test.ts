@@ -114,7 +114,7 @@ describe('permissions', () => {
   })
 })
 
-import { scopeNames, parseStamp, facts, fingerprint } from './scriptFiles'
+import { scopeNames, parseStamp, facts, fingerprint, contentKey } from './scriptFiles'
 
 describe('reading real script files', () => {
   it('reads the "Last updated" stamp near the top', () => {
@@ -132,6 +132,12 @@ describe('reading real script files', () => {
     expect(f.labels).toEqual({ showTime: 'Time Estimator' })
     expect(f.defines).toEqual(['onOpen', 'showTime'])
     expect(f.needs).toEqual(['Google Sheets'])
+  })
+  it('compares the settings file by meaning, so Google re-spacing it is not a change', () => {
+    const a = { type: 'JSON', source: '{"timeZone":"America/Denver","oauthScopes":["x","y"]}' }
+    const b = { type: 'JSON', source: '{\n  "oauthScopes": [\n    "x",\n    "y"\n  ],\n  "timeZone": "America/Denver"\n}' }
+    expect(contentKey(a)).toBe(contentKey(b))
+    expect(contentKey(a)).not.toBe(contentKey({ type: 'JSON', source: '{"timeZone":"America/Denver","oauthScopes":["x"]}' }))
   })
   it('names the permissions in plain words', () => {
     expect(scopeNames(JSON.stringify({ oauthScopes: ['https://www.googleapis.com/auth/documents', 'https://www.googleapis.com/auth/spreadsheets'] }))).toEqual(['Edit this document', 'Google Sheets'])
