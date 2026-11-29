@@ -1,18 +1,20 @@
 /**
- * Plain user preferences, persisted across launches.
- *
- * No credentials live here — those go through safeStorage — so this is ordinary JSON. Read
- * and write go through one module so that two features storing different keys in the same
- * file cannot clobber each other: every write is a read-modify-write of the whole object.
+ * Plain preferences and the Google files chosen in Initial setup (their IDs and names only).
+ * Nothing secret lives here: sign-ins and tokens go through secureStore.
  */
 import { app } from 'electron'
 import { join } from 'path'
 import { readFileSync, writeFileSync } from 'fs'
+import type { ChosenFile, FileField } from '../../src/logic/apiTypes'
 
 const SETTINGS_PATH = join(app.getPath('userData'), 'settings.json')
 
 export interface Settings {
   zoomLevel?: number
+  files?: Partial<Record<FileField, ChosenFile>>
+  /** Script IDs pasted for documents that have not recorded their own. Keyed by document ID. */
+  scriptIds?: Record<string, string>
+  testCopyOnly?: boolean
 }
 
 export function readSettings(): Settings {
@@ -23,7 +25,6 @@ export function readSettings(): Settings {
   }
 }
 
-/** Merge `patch` into the stored settings. */
 export function updateSettings(patch: Settings): void {
   try {
     writeFileSync(SETTINGS_PATH, JSON.stringify({ ...readSettings(), ...patch }), 'utf-8')

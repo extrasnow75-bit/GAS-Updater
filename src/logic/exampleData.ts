@@ -13,18 +13,30 @@ export const MAIN_FILES: [string, string][] = [
   ['appsscript.json', '2026-07-19 09:22 MDT'],
 ]
 
-/** What the Blueprint Tools menu lists, and what each appsscript.json allows, in plain words. */
-const MAIN_MENU = ['menu', 'dir', 'time', 'model', 'dates', 'map']
+/** What each example file contains: the functions it defines and, for Code.gs, the menu. */
+const FN: Record<string, string> = {
+  'Code.gs': 'showSidebar', 'Code2.gs': 'showDirectionsSidebar', 'Code3.gs': 'showTimeEstimatorSidebar',
+  'Code5.gs': 'showModelModuleNoAiSidebar', 'Code8.gs': 'showModuleDatesSidebar', 'Code9.gs': 'showDesignMapSidebar',
+  'Code10.gs': 'showVideoListSidebar',
+}
+const LABELS: Record<string, string> = {
+  showSidebar: 'Add Activity Titles, Tools, Due Date Headers, & Times', showDirectionsSidebar: 'Deploy Activity Directions',
+  showTimeEstimatorSidebar: 'Time Estimator', showModelModuleNoAiSidebar: 'Create Model Module',
+  showModuleDatesSidebar: 'Specialty Tool: Add Module Dates &/or Holiday Modules', showDesignMapSidebar: 'Design Map → Dev Tab',
+  showVideoListSidebar: 'Create Video List',
+}
+const MAIN_MENU = ['showSidebar', 'showDirectionsSidebar', 'showTimeEstimatorSidebar', 'showModelModuleNoAiSidebar', 'showModuleDatesSidebar', 'showDesignMapSidebar']
 const BASE_SCOPES = ['Edit this document', 'Menus and sidebars', 'Connect to outside services']
+const menuFacts = (fns: string[]) => ({ menu: fns, labels: Object.fromEntries(fns.map((f) => [f, LABELS[f]])) })
 
-const MAIN: FileSet = Object.fromEntries(MAIN_FILES.map(([f, s]) => [f, { s, v: 'm' }]))
-MAIN['Code.gs'] = { ...MAIN['Code.gs'], menu: MAIN_MENU }
+const MAIN: FileSet = Object.fromEntries(MAIN_FILES.map(([f, s]) => [f, { s, v: 'm', ...(FN[f] ? { defines: [FN[f]] } : {}) }]))
+MAIN['Code.gs'] = { ...MAIN['Code.gs'], ...menuFacts(MAIN_MENU) }
 MAIN['appsscript.json'] = { ...MAIN['appsscript.json'], scopes: BASE_SCOPES }
 const EXP: FileSet = {
   ...MAIN,
-  'Code.gs': { s: '2026-08-20 15:40 MDT', v: 'x', menu: [...MAIN_MENU, 'video'] },
+  'Code.gs': { s: '2026-08-20 15:40 MDT', v: 'x', defines: ['showSidebar'], ...menuFacts([...MAIN_MENU, 'showVideoListSidebar']) },
   'appsscript.json': { s: '2026-11-25 16:34 MST', v: 'x', scopes: [...BASE_SCOPES, 'Google Sheets'] },
-  'Code10.gs': { s: '2026-11-25 16:34 MST', v: 'x' },
+  'Code10.gs': { s: '2026-11-25 16:34 MST', v: 'x', defines: ['showVideoListSidebar'], needs: ['Google Sheets'] },
   'Sidebar10.html': { s: '2026-11-25 16:34 MST', v: 'x' },
 }
 export const REPOS: Repos = { main: MAIN, exp: EXP }
@@ -59,7 +71,7 @@ const fake = (id: string) => `https://docs.google.com/document/d/${id}/edit`
 export const DOCS: ExampleDoc[] = [
   { id: 'biol', name: 'BIOL 1010 Blueprint', type: 'Blueprint', account: 'GS', url: fake('EXAMPLE-biol1010'), status: 'out', note: 'Behind both repos: 3 tools are older and 1 is missing', files: biol },
   { id: 'quiz', name: 'BIOL 1010 Module 3 Quiz', type: 'Quiz', account: 'GS', url: fake('EXAMPLE-biol1010-quiz'), status: 'noscript', note: 'Has the old Quiz Formatter (Code.gs, no date stamp)', quizState: 'old' },
-  { id: 'hlth', name: 'HLTH 2200 Blueprint', type: 'Blueprint', account: 'GS', url: fake('EXAMPLE-hlth2200'), status: 'extra', note: 'Code.gs was edited in the document. Also has 1 file that is not in GitHub (MyNotes.gs)', files: { ...MAIN, 'Code.gs': { s: '2026-09-12 21:14 MDT', v: 'e', menu: MAIN_MENU }, 'MyNotes.gs': { s: '', v: 'n' } } },
+  { id: 'hlth', name: 'HLTH 2200 Blueprint', type: 'Blueprint', account: 'GS', url: fake('EXAMPLE-hlth2200'), status: 'extra', note: 'Code.gs was edited in the document. Also has 1 file that is not in GitHub (MyNotes.gs)', files: { ...MAIN, 'Code.gs': { s: '2026-09-12 21:14 MDT', v: 'e', defines: ['showSidebar'], ...menuFacts(MAIN_MENU) }, 'MyNotes.gs': { s: '', v: 'n' } } },
   { id: 'hquiz', name: 'HLTH 2200 Introduction to Community and Public Health: Final Exam Quiz Questions (Fall 2026 revision)', type: 'Quiz', account: 'GS', url: fake('EXAMPLE-hlth2200-quiz'), status: 'noscript', note: 'Has the old Quiz Formatter (Code.gs, no date stamp)', quizState: 'old' },
   { id: 'pquiz', name: 'PSYC 3015 Midterm Quiz', type: 'Quiz', account: 'GS', url: fake('EXAMPLE-psyc3015-quiz'), status: 'noscript', note: 'No script yet. Update will add the Quiz Formatter once it is ready.', quizState: 'none' },
   { id: 'psyc', name: 'PSYC 3015 Blueprint', type: 'Blueprint', account: 'EX', url: fake('EXAMPLE-psyc3015'), status: 'out', note: 'Set up from the Experimental Repo', files: { ...EXP } },
@@ -104,4 +116,21 @@ export function exampleBackups(docs: ExampleDoc[]): { id: string; docId: string;
     })
   }
   return out
+}
+
+/** The example documents in the shape the app uses, as if Check had just run. For the tests. */
+export function exampleDocs(): import('./run').Doc[] {
+  return DOCS.map((d) => ({
+    id: d.id,
+    name: d.name,
+    url: d.url,
+    account: ACCOUNTS[d.account].email,
+    type: d.type,
+    checked: true,
+    state: d.status === 'none' ? 'none' : 'ok',
+    canEdit: d.status !== 'perm',
+    files: d.status === 'perm' ? { ...MAIN } : d.files,
+    note: d.note,
+    message: d.status === 'none' ? d.note : undefined,
+  }))
 }

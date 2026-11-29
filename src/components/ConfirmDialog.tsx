@@ -4,7 +4,7 @@ import { Upload, X, AlertTriangle, FlaskConical } from 'lucide-react'
 import { Modal } from './Modal'
 import { ActionButton, FOCUS_RING } from './ui'
 import { REPO_KEYS, REPO_NAME, keptTools, type DocChoice, type Repos } from '../logic/compare'
-import type { ListDoc, UpdateOutcome } from '../logic/run'
+import type { Doc, UpdateOutcome } from '../logic/run'
 
 export function ConfirmDialog({
   docs,
@@ -17,7 +17,7 @@ export function ConfirmDialog({
   onStart,
   onGoTo,
 }: {
-  docs: ListDoc[]
+  docs: Doc[]
   outcomes: Map<string, UpdateOutcome>
   choiceOf(id: string): DocChoice
   repos: Repos
@@ -114,7 +114,7 @@ export function ConfirmDialog({
         {real && (
           <label className="flex items-start gap-2 cursor-pointer rounded-lg bg-red-50 border border-red-200 p-2 text-red-900">
             <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="w-4 h-4 mt-0.5 accent-red-700" />
-            <span>I understand this replaces the scripts in {ready === 1 ? 'this document' : `these ${ready} documents`}. (Test build: only the example data changes.)</span>
+            <span>I understand this replaces the scripts in {ready === 1 ? 'this document' : `these ${ready} documents`}.</span>
           </label>
         )}
       </div>

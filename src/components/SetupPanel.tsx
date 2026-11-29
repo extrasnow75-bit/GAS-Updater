@@ -1,51 +1,36 @@
 /**
- * Initial setup, in the Canvas Extractor Tools layout: a blue accordion header with status
- * dots and "N items incomplete", and bordered cards (green when done, amber when something
- * needs attention). TEST BUILD: nothing here is saved or checked with Google or GitHub.
+ * Initial setup, in the Canvas Extractor Tools layout: a blue accordion header with status dots
+ * and "N items incomplete", and bordered cards (green when done, amber when something needs
+ * attention). Holds only what both tabs share.
  */
 import React, { useEffect, useRef, useState } from 'react'
-import { SlidersHorizontal, ChevronDown, KeyRound, Shield, Eye, EyeOff, CheckCircle2, Link2, FileText, FileSpreadsheet, Folder, GitBranch, Plus } from 'lucide-react'
-import { ACCOUNTS, TOKEN_HELP_URL } from '../logic/exampleData'
+import { SlidersHorizontal, ChevronDown, KeyRound, Shield, Eye, EyeOff, CheckCircle2, Link2, FileText, FileSpreadsheet, Folder, GitBranch, Loader2, ShieldCheck } from 'lucide-react'
+import { TOKEN_HELP_URL } from '../logic/exampleData'
 import { FOCUS_RING, OpenLink } from './ui'
+import { ErrorText, ErrorDetails } from './ErrorText'
+import type { AccountsStatus, DriveKind, FileField, Settings } from '../logic/apiTypes'
 
-export interface SetupState {
-  account: 'GS' | 'EX'
-  signedIn: { GS: boolean; EX: boolean }
-  token: string
-  semesterList: string
-  backupFolder: string
-  history: string
-  blueprintTemplate: string
-  quizTemplate: string
-}
-
-export type SetupField = 'semesterList' | 'backupFolder' | 'history' | 'blueprintTemplate' | 'quizTemplate'
-
-export const FIELD_INFO: Record<SetupField, { label: string; kind: 'sheet' | 'folder' | 'doc'; placeholder: string; required: boolean }> = {
-  semesterList: { label: 'Multi-semester list (Google Sheet)', kind: 'sheet', placeholder: 'or paste: https://docs.google.com/spreadsheets/d/…', required: true },
+export const FIELD_INFO: Record<FileField, { label: string; kind: DriveKind; placeholder: string; required: boolean }> = {
+  semesterList: { label: 'Multi-semester list (Google Sheet)', kind: 'sheet', placeholder: 'or paste: https://docs.google.com/spreadsheets/d/…', required: false },
   backupFolder: { label: 'Script backups folder (Google Drive folder)', kind: 'folder', placeholder: 'or paste: https://drive.google.com/drive/folders/…', required: true },
   history: { label: 'Update history (Google Sheet)', kind: 'sheet', placeholder: 'or paste: https://docs.google.com/spreadsheets/d/…', required: false },
-  blueprintTemplate: { label: 'Blueprint template (Google Doc)', kind: 'doc', placeholder: 'or paste: https://docs.google.com/document/d/…', required: true },
+  blueprintTemplate: { label: 'Blueprint template (Google Doc)', kind: 'doc', placeholder: 'or paste: https://docs.google.com/document/d/…', required: false },
   quizTemplate: { label: 'Quiz questions template (Google Doc)', kind: 'doc', placeholder: 'or paste: https://docs.google.com/document/d/…', required: false },
 }
+const HELP: Partial<Record<FileField, string>> = {
+  semesterList: 'Used by “By design cycle” to find each project’s documents. (Reading it comes in a later version.)',
+  backupFolder: 'Before changing any document, the app saves a copy of its current script here, so it can be put back if something goes wrong. Used by both tabs. Required: nothing is changed without a backup.',
+  history: 'A permanent record of every update: one row per file, added after each run, plus a tab for each “Export to Google Sheet”. Leave empty and the app makes a new “GAS Updater update history” sheet in the script backups folder.',
+}
 
-const DOT_NAMES = ['Google accounts', 'GitHub token (optional)', 'Google files']
-
-export function setupRemaining(s: SetupState): string[] {
+export function setupRemaining(accounts: AccountsStatus, settings: Settings): string[] {
   const out: string[] = []
-  if (!s.signedIn.GS && !s.signedIn.EX) out.push('Google account')
-  if (!s.semesterList || !s.backupFolder) out.push('Google files')
+  if (!accounts.accounts.length) out.push('Google account')
+  if (!settings.files.backupFolder) out.push('Script backups folder')
   return out
 }
 
-function Required() {
-  return (
-    <>
-      <span className="text-red-700" aria-hidden="true">*</span>
-      <span className="sr-only">(required)</span>
-    </>
-  )
-}
+const DOT_NAMES = ['Google accounts', 'GitHub token (optional)', 'Google files']
 
 const GoogleIcon = () => (
   <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,100 +41,157 @@ const GoogleIcon = () => (
   </svg>
 )
 
+function Required() {
+  return (
+    <>
+      <span className="text-red-700" aria-hidden="true">*</span>
+      <span className="sr-only">(required)</span>
+    </>
+  )
+}
+
 const cardClass = (done: boolean, attention = false) =>
   `rounded-2xl border-2 p-4 ${done ? 'border-green-200 shadow-[0_0_0_3px_rgba(240,253,244,1)]' : attention ? 'border-amber-300' : 'border-gray-200'}`
 
-function KindIcon({ kind }: { kind: 'sheet' | 'folder' | 'doc' }) {
-  const cls = 'w-4 h-4'
-  if (kind === 'sheet') return <FileSpreadsheet className={cls} aria-hidden="true" />
-  if (kind === 'folder') return <Folder className={cls} aria-hidden="true" />
-  return <FileText className={cls} aria-hidden="true" />
+function KindIcon({ kind }: { kind: DriveKind }) {
+  if (kind === 'sheet') return <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+  if (kind === 'folder') return <Folder className="w-4 h-4" aria-hidden="true" />
+  return <FileText className="w-4 h-4" aria-hidden="true" />
 }
 
-function FileField({ field, value, onChange, onChoose, help }: { field: SetupField; value: string; onChange(v: string): void; onChoose(): void; help?: string }) {
+function Problem({ message }: { message: string }) {
+  return (
+    <div className="mt-2 p-2.5 bg-red-50 border border-red-200 rounded-xl text-[12.5px] text-red-800">
+      <p><ErrorText message={message} /></p>
+      <ErrorDetails message={message} />
+    </div>
+  )
+}
+
+function FileFieldRow({
+  field,
+  value,
+  canBrowse,
+  onChoose,
+  onPaste,
+  onClear,
+}: {
+  field: FileField
+  value?: string
+  canBrowse: boolean
+  onChoose(): void
+  onPaste(text: string): Promise<void>
+  onClear(): void
+}) {
   const info = FIELD_INFO[field]
   const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
   const id = `field-${field}`
   const labelId = `${id}-label`
   return (
     <div>
       <label id={labelId} htmlFor={id} className="text-[13px] font-bold block mb-1">
         {info.label}
-        {!info.required && <span className="font-normal text-gray-600"> (optional)</span>}
+        {info.required ? <> <Required /></> : <span className="font-normal text-gray-600"> (optional)</span>}
       </label>
       <button
         type="button"
         onClick={onChoose}
+        aria-disabled={!canBrowse}
         aria-describedby={labelId}
-        className={`w-full mb-2 flex items-center justify-center gap-1.5 rounded-xl border-2 border-[#0033a0] text-[#0033a0] hover:bg-blue-50 font-black text-sm px-4 py-2 ${FOCUS_RING}`}
+        title={canBrowse ? undefined : 'Sign in to Google first'}
+        className={`w-full mb-2 flex items-center justify-center gap-1.5 rounded-xl border-2 font-black text-sm px-4 py-2 ${FOCUS_RING} ${canBrowse ? 'border-[#0033a0] text-[#0033a0] hover:bg-blue-50' : 'border-gray-400 text-gray-600 cursor-not-allowed'}`}
       >
         <KindIcon kind={info.kind} />
         Choose from Drive
       </button>
       <div className="flex gap-2">
-        <input
-          id={id}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={info.placeholder}
-          className="flex-1 min-w-0 border-2 border-gray-500 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-blue-200"
-        />
+        <input id={id} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={info.placeholder} className="flex-1 min-w-0 border-2 border-gray-500 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-[#0033a0] focus:ring-2 focus:ring-blue-200" />
         <button
           type="button"
-          aria-disabled={!draft.trim()}
+          aria-disabled={!draft.trim() || busy || !canBrowse}
           aria-describedby={labelId}
-          onClick={() => {
-            if (!draft.trim()) return
-            onChange(`Pasted address (test build: not checked)`)
-            setDraft('')
+          onClick={async () => {
+            if (!draft.trim() || busy || !canBrowse) return
+            setBusy(true)
+            setErr('')
+            try {
+              await onPaste(draft)
+              setDraft('')
+            } catch (e) {
+              setErr(String((e as Error)?.message ?? e))
+            } finally {
+              setBusy(false)
+            }
           }}
-          className={`flex-shrink-0 px-3 rounded-xl border-2 font-black text-sm ${FOCUS_RING} ${draft.trim() ? 'border-[#0033a0] text-[#0033a0] hover:bg-blue-50' : 'border-gray-400 text-gray-600 cursor-not-allowed'}`}
+          className={`flex-shrink-0 px-3 rounded-xl border-2 font-black text-sm ${FOCUS_RING} ${draft.trim() && canBrowse ? 'border-[#0033a0] text-[#0033a0] hover:bg-blue-50' : 'border-gray-400 text-gray-600 cursor-not-allowed'}`}
         >
-          Check
+          {busy ? 'Checking…' : 'Check'}
         </button>
       </div>
+      {err && <Problem message={err} />}
       {value && (
         <p className="mt-1.5 flex items-center gap-2 text-sm font-black text-green-700">
           <CheckCircle2 className="w-4 h-4 text-green-600 flex-shrink-0" aria-hidden="true" />
           <span className="min-w-0 [overflow-wrap:anywhere]">{value}</span>
-          <button type="button" onClick={() => onChange('')} aria-describedby={labelId} className={`ml-auto text-xs font-bold text-gray-700 underline rounded px-1 py-0.5 ${FOCUS_RING}`}>
+          <button type="button" onClick={onClear} aria-describedby={labelId} className={`ml-auto text-xs font-bold text-gray-700 underline rounded px-1 py-0.5 ${FOCUS_RING}`}>
             Clear
           </button>
         </p>
       )}
-      {help && <p className="text-xs text-gray-600 mt-1.5">{help}</p>}
+      {HELP[field] && <p className="text-xs text-gray-600 mt-1.5">{HELP[field]}</p>}
     </div>
   )
 }
 
 export function SetupPanel({
-  state,
-  onChange,
+  accounts,
+  settings,
+  signingIn,
+  error,
+  onSignIn,
+  onCancelSignIn,
+  onSignOut,
+  onUse,
+  onSaveToken,
+  onClearToken,
   onChooseFromDrive,
+  onPasteFile,
+  onClearFile,
+  onSetTestCopyOnly,
 }: {
-  state: SetupState
-  onChange(next: SetupState): void
-  onChooseFromDrive(field: SetupField): void
+  accounts: AccountsStatus
+  settings: Settings
+  signingIn: boolean
+  error: string
+  onSignIn(): void
+  onCancelSignIn(): void
+  onSignOut(email: string): void
+  onUse(email: string): void
+  onSaveToken(token: string): Promise<void>
+  onClearToken(): void
+  onChooseFromDrive(field: FileField): void
+  onPasteFile(field: FileField, text: string): Promise<void>
+  onClearFile(field: FileField): void
+  onSetTestCopyOnly(on: boolean): void
 }) {
-  const remaining = setupRemaining(state)
+  const remaining = setupRemaining(accounts, settings)
   const complete = remaining.length === 0
   const [open, setOpen] = useState(!complete)
   const [showToken, setShowToken] = useState(false)
   const [tokenDraft, setTokenDraft] = useState('')
+  const [tokenErr, setTokenErr] = useState('')
   const wasComplete = useRef(complete)
 
-  // Close by itself the moment setup becomes complete, as in Extractor Tools.
   useEffect(() => {
     if (complete && !wasComplete.current) setOpen(false)
+    if (!complete && wasComplete.current) setOpen(true)
     wasComplete.current = complete
   }, [complete])
 
-  const set = (patch: Partial<SetupState>) => onChange({ ...state, ...patch })
-  const dots = [
-    state.signedIn.GS || state.signedIn.EX,
-    !!state.token,
-    !!state.semesterList && !!state.backupFolder,
-  ]
+  const signedIn = accounts.accounts.length > 0
+  const dots = [signedIn, settings.githubTokenSaved, !!settings.files.backupFolder]
 
   return (
     <div className="rounded-2xl overflow-hidden shadow-sm">
@@ -171,7 +213,7 @@ export function SetupPanel({
               ))}
             </span>
             <span className="text-[11px] font-bold">
-              {complete ? (state.token ? 'Complete' : 'Complete · GitHub token optional') : `${remaining.length} required item${remaining.length === 1 ? '' : 's'} incomplete`}
+              {complete ? (settings.githubTokenSaved ? 'Complete' : 'Complete · GitHub token optional') : `${remaining.length} required item${remaining.length === 1 ? '' : 's'} incomplete`}
             </span>
             <ChevronDown className={`w-[18px] h-[18px] transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
           </span>
@@ -183,8 +225,9 @@ export function SetupPanel({
           <p className="text-[12px] text-gray-600">
             <span className="text-red-700" aria-hidden="true">*</span> Required
           </p>
+
           {/* Google accounts */}
-          <div className={cardClass(state.signedIn.GS || state.signedIn.EX)}>
+          <div className={cardClass(signedIn, true)}>
             <div className="flex items-center gap-2 mb-2">
               <GoogleIcon />
               <h3 className="font-black text-[15px]">
@@ -192,71 +235,63 @@ export function SetupPanel({
               </h3>
             </div>
             <p className="text-[13px] text-gray-600 mb-2.5">
-              This lets the app read and update the scripts in your Google documents. You can save two accounts, for example your Boise State account and a personal one.
+              This lets the app read and update the scripts in your Google documents. You can save two accounts, for example your Boise State account and a personal one. Each account must be on the app’s list of test users.
             </p>
             <div className="space-y-2.5">
-              {(['GS', 'EX'] as const).map((k) => {
-                const a = ACCOUNTS[k]
-                const inUse = state.account === k && state.signedIn[k]
+              {accounts.accounts.map((a) => {
+                const inUse = accounts.inUse === a.email
                 return (
-                  <div key={k} className="flex items-center gap-3 flex-wrap">
-                    <div className={`w-9 h-9 rounded-full ${k === 'GS' ? 'bg-[#0033a0]' : 'bg-gray-600'} text-white flex items-center justify-center font-black text-xs flex-shrink-0`}>{a.label}</div>
+                  <div key={a.email} className="flex items-center gap-3 flex-wrap">
+                    <div className={`w-9 h-9 rounded-full ${inUse ? 'bg-[#0033a0]' : 'bg-gray-600'} text-white flex items-center justify-center font-black text-xs flex-shrink-0`} aria-hidden="true">
+                      {(a.name ?? a.email).slice(0, 2).toUpperCase()}
+                    </div>
                     <div className="flex-1 min-w-[10rem]">
                       <p className="font-black text-sm truncate">
-                        {a.name}
+                        {a.name ?? a.email}
                         {inUse && <span className="ml-1 text-[11px] font-black rounded-full px-2 py-0.5 bg-blue-100 text-[#0a2a6b] align-middle">In use</span>}
                       </p>
                       <p className="text-xs text-gray-600 truncate">{a.email}</p>
                     </div>
-                    {state.signedIn[k] ? (
-                      <>
-                        {!inUse && (
-                          <button type="button" onClick={() => set({ account: k })} className={`text-xs font-bold text-blue-700 underline rounded ${FOCUS_RING}`}>
-                            Use this account
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const signedIn = { ...state.signedIn, [k]: false }
-                            const other = k === 'GS' ? 'EX' : 'GS'
-                            set({ signedIn, account: signedIn[other] ? other : state.account })
-                          }}
-                          className={`text-xs font-bold text-gray-700 border border-gray-500 rounded-lg px-2.5 py-1.5 hover:bg-gray-50 ${FOCUS_RING}`}
-                        >
-                          Sign out
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => set({ signedIn: { ...state.signedIn, [k]: true }, account: state.signedIn.GS || state.signedIn.EX ? state.account : k })}
-                        className={`text-xs font-black text-white bg-[#0033a0] rounded-lg px-3 py-1.5 hover:bg-[#002d8f] ${FOCUS_RING}`}
-                      >
-                        Sign in with Google
+                    {!inUse && (
+                      <button type="button" onClick={() => onUse(a.email)} className={`text-xs font-bold text-blue-700 underline rounded ${FOCUS_RING}`}>
+                        Use this account
                       </button>
                     )}
+                    <button type="button" onClick={() => onSignOut(a.email)} className={`text-xs font-bold text-gray-700 border border-gray-500 rounded-lg px-2.5 py-1.5 hover:bg-gray-50 ${FOCUS_RING}`}>
+                      Sign out<span className="sr-only"> {a.email}</span>
+                    </button>
                   </div>
                 )
               })}
             </div>
-            <p className="mt-2.5 text-[12.5px] text-gray-700">Documents you add are opened with the account in use. You can switch accounts here or from the account button at the top.</p>
-            <p className="mt-1 text-[12.5px] text-gray-700">Test build: signing in and out only changes this screen. Nothing connects to Google.</p>
+            {accounts.accounts.length < 2 &&
+              (signingIn ? (
+                <div className="mt-2.5 flex items-center gap-2 text-[13px]">
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Finish signing in in your web browser…
+                  <button type="button" onClick={onCancelSignIn} className={`ml-auto text-xs font-bold text-gray-700 border border-gray-500 rounded-lg px-2.5 py-1.5 ${FOCUS_RING}`}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button type="button" onClick={onSignIn} className={`mt-2.5 w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-black bg-[#0033a0] text-white hover:bg-[#002d8f] ${FOCUS_RING}`}>
+                  <GoogleIcon /> {signedIn ? 'Add a second Google account' : 'Sign in with Google'}
+                </button>
+              ))}
+            {error && <Problem message={error} />}
+            <p className="mt-2.5 text-[12.5px] text-gray-700">Documents you add are opened with the account in use. Switch here or from the account button at the top.</p>
           </div>
 
           {/* GitHub token */}
-          <div className={cardClass(!!state.token)}>
+          <div className={cardClass(settings.githubTokenSaved)}>
             <div className="flex items-center gap-2 mb-2">
               <KeyRound className="w-4 h-4 text-red-600" aria-hidden="true" />
               <h3 className="font-black text-[15px]">GitHub token</h3>
             </div>
-            <p className="text-[13px] text-gray-600 mb-2.5">
-              Only needed for private repos, such as the Experimental Repo (blueprint-tools-script-private). The Main Repo is public and needs no token.
-            </p>
-            {state.token ? (
+            <p className="text-[13px] text-gray-600 mb-2.5">Only needed for private repos, such as the Blueprint Tools Experimental Repo. Public repos need no token. Shared by both tabs.</p>
+            {settings.githubTokenSaved ? (
               <div className="flex items-center gap-2 text-sm font-black text-green-700">
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Token saved
-                <button type="button" onClick={() => set({ token: '' })} className={`ml-auto text-xs font-bold text-gray-700 border border-gray-500 rounded-lg px-2.5 py-1.5 ${FOCUS_RING}`}>
+                <button type="button" onClick={onClearToken} className={`ml-auto text-xs font-bold text-gray-700 border border-gray-500 rounded-lg px-2.5 py-1.5 ${FOCUS_RING}`}>
                   Remove
                 </button>
               </div>
@@ -278,53 +313,57 @@ export function SetupPanel({
                 <button
                   type="button"
                   aria-disabled={!tokenDraft.trim()}
-                  onClick={() => {
+                  onClick={async () => {
                     if (!tokenDraft.trim()) return
-                    set({ token: 'saved' })
-                    setTokenDraft('')
+                    setTokenErr('')
+                    try {
+                      await onSaveToken(tokenDraft)
+                      setTokenDraft('')
+                    } catch (e) {
+                      setTokenErr(String((e as Error)?.message ?? e))
+                    }
                   }}
                   className={`block w-full py-2.5 rounded-xl text-sm font-black ${FOCUS_RING} ${tokenDraft.trim() ? 'bg-[#0033a0] text-white hover:bg-[#002d8f]' : 'bg-gray-200 text-gray-700 cursor-not-allowed'}`}
                 >
                   Save token
                 </button>
+                {tokenErr && <Problem message={tokenErr} />}
                 <p className="text-xs text-gray-700 mt-2">
-                  Use a <b>fine-grained, read-only</b> token for the Experimental Repo only, with an expiry date. It will be stored encrypted on this computer only.
+                  Use a <b>fine-grained, read-only</b> token for the Experimental Repo only (Repository access: that one repo; Permissions: Contents, read-only), with an expiry date. It is stored encrypted on this computer and sent only to GitHub.
                 </p>
                 <p className="mt-1.5 text-center">
                   <OpenLink url={TOKEN_HELP_URL} className="text-[12.5px]">How do I get a GitHub token?</OpenLink>
                 </p>
-                <p className="text-xs text-gray-600 mt-2">Test build: the token is not stored anywhere. Paste any text to try it.</p>
               </>
             )}
           </div>
 
           {/* Google files */}
-          <div className={cardClass(!!state.semesterList && !!state.backupFolder, true)}>
+          <div className={cardClass(!!settings.files.backupFolder, true)}>
             <div className="flex items-center gap-2 mb-2">
               <Link2 className="w-4 h-4 text-[#0033a0]" aria-hidden="true" />
-              <h3 className="font-black text-[15px]">
-                Google files <Required />
-              </h3>
+              <h3 className="font-black text-[15px]">Google files</h3>
             </div>
-            <p className="text-[13px] text-gray-600 mb-3">Where the app finds projects, saves script backups and records its update history. Choose each one from Drive, or paste its address.</p>
+            <p className="text-[13px] text-gray-600 mb-3">Where the app saves script backups and records its update history. Choose each one from Drive, or paste its address.</p>
             <div className="space-y-4">
-              {(['semesterList', 'backupFolder', 'history'] as const).map((f) => (
-                <FileField
-                  key={f}
-                  field={f}
-                  value={state[f]}
-                  onChange={(v) => set({ [f]: v } as Partial<SetupState>)}
-                  onChoose={() => onChooseFromDrive(f)}
-                  help={
-                    f === 'history'
-                      ? 'A permanent record of every update: one row per document, added after each run, plus a tab for each “Export to Google Sheet”. Leave empty and the app makes a new “GAS Updater update history” sheet in the script backups folder.'
-                      : f === 'backupFolder'
-                        ? 'Before changing any document, the app saves a copy of its current script here, so it can be put back if something goes wrong. Used by both tabs.'
-                        : undefined
-                  }
-                />
+              {(['backupFolder', 'history', 'semesterList'] as const).map((f) => (
+                <FileFieldRow key={f} field={f} value={settings.files[f]?.name} canBrowse={signedIn} onChoose={() => signedIn && onChooseFromDrive(f)} onPaste={(t) => onPasteFile(f, t)} onClear={() => onClearFile(f)} />
               ))}
             </div>
+          </div>
+
+          {/* Safety */}
+          <div className={cardClass(settings.testCopyOnly)}>
+            <div className="flex items-center gap-2 mb-2">
+              <ShieldCheck className="w-4 h-4 text-[#0033a0]" aria-hidden="true" />
+              <h3 className="font-black text-[15px]">Safety while testing</h3>
+            </div>
+            <label className="flex items-start gap-2 text-[13px] cursor-pointer">
+              <input type="checkbox" checked={settings.testCopyOnly} onChange={(e) => onSetTestCopyOnly(e.target.checked)} className="w-4 h-4 mt-0.5 accent-[#0033a0]" />
+              <span>
+                <b>Only change documents with “TEST COPY” in their name.</b> <span className="text-gray-600">Check works on any document; Update and Undo refuse anything else. Turn this off only when you are ready to update live documents.</span>
+              </span>
+            </label>
           </div>
 
           <p className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[12.5px] text-[#0a2a6b]">
@@ -336,11 +375,10 @@ export function SetupPanel({
 
           <div className="flex items-start gap-1.5 text-[11px] text-gray-600 px-1">
             <Shield className="w-[13px] h-[13px] mt-0.5 flex-shrink-0" aria-hidden="true" />
-            <span>Sign-ins and tokens will be stored encrypted in your computer's keychain, never written to disk in plain text. The app only changes the scripts in documents you tick, and backs each one up first.</span>
+            <span>Sign-ins and tokens are stored encrypted in your computer's keychain, never written to disk in plain text. The app only changes the scripts in documents you tick, and backs each one up first.</span>
           </div>
         </div>
       )}
     </div>
   )
 }
-

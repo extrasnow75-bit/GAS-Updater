@@ -21,7 +21,15 @@ export type Choice = RepoKey | 'keep' | 'remove'
 export interface FileVersion {
   s: string
   v: string
+  /** Code.gs: the function each Blueprint Tools menu item runs. */
   menu?: string[]
+  /** Code.gs: the label shown for each of those functions. */
+  labels?: Record<string, string>
+  /** .gs files: the functions the file defines. */
+  defines?: string[]
+  /** .gs files: permissions the code obviously needs (e.g. "Google Sheets"). */
+  needs?: string[]
+  /** appsscript.json: the permissions it grants, in plain words. */
   scopes?: string[]
 }
 export type FileSet = Record<string, FileVersion>
@@ -42,17 +50,16 @@ export const REPO_LONG: Record<Choice, string> = {
   remove: 'Removed',
 }
 
-/** Each tool's .gs and .html move together. Permissions (appsscript.json) is its own row. */
-export const TOOLS: Tool[] = [
-  { k: 'menu', n: 'Add Activity Titles, Tools, Due Date Headers, & Times', sub: 'Also builds the Blueprint Tools menu', f: ['Code.gs', 'Sidebar.html'] },
-  { k: 'dir', n: 'Deploy Activity Directions', f: ['Code2.gs', 'Sidebar2.html'] },
-  { k: 'time', n: 'Time Estimator', f: ['Code3.gs', 'Sidebar3.html'] },
-  { k: 'model', n: 'Create Model Module', f: ['Code5.gs', 'Sidebar5.html'] },
-  { k: 'dates', n: 'Specialty Tool: Add Module Dates &/or Holiday Modules', f: ['Code8.gs', 'Sidebar8.html'] },
-  { k: 'map', n: 'Design Map → Dev Tab', f: ['Code9.gs', 'Sidebar9.html'] },
-  { k: 'video', n: 'Create Video List', sub: 'Experimental only, for now', f: ['Code10.gs', 'Sidebar10.html'] },
-  { k: 'perm', n: 'Permissions', sub: 'appsscript.json: what the tools are allowed to do', f: ['appsscript.json'] },
-]
+/** Friendly names for the Blueprint Tools, by their file number, when the menu label is not found. */
+const KNOWN_NAMES: Record<string, string> = {
+  menu: 'Add Activity Titles, Tools, Due Date Headers, & Times',
+  '2': 'Deploy Activity Directions',
+  '3': 'Time Estimator',
+  '5': 'Create Model Module',
+  '8': 'Specialty Tool: Add Module Dates &/or Holiday Modules',
+  '9': 'Design Map → Dev Tab',
+  '10': 'Create Video List',
+}
 
 export type Repos = Record<RepoKey, FileSet>
 
@@ -74,13 +81,56 @@ export function cmpState(doc: FileSet, src: FileSet, f: string): CellState {
 
 export const has = (files: FileSet, t: Tool): boolean => t.f.some((f) => !!files[f])
 
-/** The tools for this document, plus a group for any files that are not in GitHub at all. */
-export function toolsFor(doc: FileSet): Tool[] {
-  const known = new Set(TOOLS.flatMap((t) => t.f))
-  const other = Object.keys(doc).filter((f) => !known.has(f))
-  return other.length
-    ? [...TOOLS, { k: 'other', n: 'Files not in GitHub', sub: 'Someone may have added these by hand', f: other, other: true }]
-    : TOOLS
+const toolsCache = new WeakMap<FileSet, WeakMap<object, Tool[]>>()
+const NO_REPOS = {}
+
+/**
+ * The tools for this document, worked out from the files in the document and the repos:
+ * Code.gs + Sidebar.html (also the menu), CodeN.gs + SidebarN.html for each tool, any other
+ * file in GitHub on its own, Permissions (appsscript.json) last, and a group for files that are
+ * in no repo at all.
+ */
+export function toolsFor(doc: FileSet, repos?: Repos): Tool[] {
+  const key = repos ?? NO_REPOS
+  const hit = toolsCache.get(doc)?.get(key)
+  if (hit) return hit
+  const sets = repos ? [repos.main, repos.exp, doc] : [doc]
+  const inRepos = new Set(repos ? [...Object.keys(repos.main), ...Object.keys(repos.exp)] : Object.keys(doc))
+  const all = new Set(sets.flatMap((x) => Object.keys(x)))
+  // Menu labels, from any version of Code.gs: function name -> label.
+  const labels: Record<string, string> = {}
+  for (const x of [...sets].reverse()) Object.assign(labels, x['Code.gs']?.labels ?? {})
+  const defines = (f: string) => [...new Set(sets.flatMap((x) => x[f]?.defines ?? []))]
+  const labelFor = (gs: string) => defines(gs).map((fn) => labels[fn]).find(Boolean)
+  const onlyExp = (files: string[]) => !!repos && files.some((f) => repos.exp[f]) && !files.some((f) => repos.main[f])
+
+  const tools: Tool[] = []
+  const used = new Set<string>()
+  if (all.has('Code.gs') || all.has('Sidebar.html')) {
+    const f = ['Code.gs', 'Sidebar.html'].filter((x) => all.has(x))
+    tools.push({ k: 'menu', n: labelFor('Code.gs') ?? KNOWN_NAMES.menu, sub: 'Also builds the Blueprint Tools menu', f })
+    f.forEach((x) => used.add(x))
+  }
+  const numbers = [...new Set([...all].map((f) => /^(?:Code|Sidebar)(\d+)\.(?:gs|html)$/.exec(f)?.[1]).filter((x): x is string => !!x))].sort((a, b) => +a - +b)
+  for (const n of numbers) {
+    const f = [`Code${n}.gs`, `Sidebar${n}.html`].filter((x) => all.has(x))
+    if (!f.some((x) => inRepos.has(x))) continue
+    tools.push({ k: `t${n}`, n: labelFor(`Code${n}.gs`) ?? KNOWN_NAMES[n] ?? `Tool ${n}`, sub: onlyExp(f) ? 'Only in the Experimental Repo for now' : undefined, f })
+    f.forEach((x) => used.add(x))
+  }
+  for (const f of [...all].filter((x) => !used.has(x) && x !== 'appsscript.json' && inRepos.has(x)).sort()) {
+    tools.push({ k: `f:${f}`, n: f, sub: onlyExp([f]) ? 'Only in the Experimental Repo for now' : undefined, f: [f] })
+    used.add(f)
+  }
+  if (all.has('appsscript.json')) {
+    tools.push({ k: 'perm', n: 'Permissions', sub: 'appsscript.json: what the tools are allowed to do', f: ['appsscript.json'] })
+    used.add('appsscript.json')
+  }
+  const other = [...all].filter((x) => !used.has(x))
+  if (other.length) tools.push({ k: 'other', n: 'Files not in GitHub', sub: 'Someone may have added these by hand', f: other, other: true })
+  if (!toolsCache.has(doc)) toolsCache.set(doc, new WeakMap())
+  toolsCache.get(doc)!.set(key, tools)
+  return tools
 }
 
 /**
@@ -105,7 +155,7 @@ export const choiceFor = (doc: FileSet, repos: Repos, c: DocChoice, t: Tool): Ch
 /** The files the document would end up with. */
 export function finalFiles(doc: FileSet, repos: Repos, c: DocChoice): FileSet {
   const out: FileSet = {}
-  for (const t of toolsFor(doc)) {
+  for (const t of toolsFor(doc, repos)) {
     const ch = choiceFor(doc, repos, c, t)
     for (const f of t.f) {
       const v = ch === 'keep' ? doc[f] : ch === 'remove' ? undefined : repos[ch][f]
@@ -128,7 +178,7 @@ export interface PlanRow {
 export function plan(doc: FileSet, repos: Repos, c: DocChoice): PlanRow[] {
   const fin = finalFiles(doc, repos, c)
   const rows: PlanRow[] = []
-  for (const t of toolsFor(doc)) {
+  for (const t of toolsFor(doc, repos)) {
     const ch = choiceFor(doc, repos, c, t)
     for (const f of t.f) {
       const d = doc[f]
@@ -152,41 +202,49 @@ export interface Warning {
   fixes: Fix[]
 }
 
-const VIDEO = TOOLS.find((t) => t.k === 'video')!
-
-/** Choices that would leave a tool broken. Known dependencies, to be confirmed from the code. */
+/** Choices that would leave a tool broken, worked out from what the chosen files contain. */
 function warnCore(doc: FileSet, repos: Repos, c: DocChoice): Warning[] {
   const fin = finalFiles(doc, repos, c)
+  const tools = toolsFor(doc, repos)
   const W: Warning[] = []
-  const video = !!fin['Code10.gs']
-  const menuHasVideo = !!fin['Code.gs']?.menu?.includes('video')
-  const sheets = !!fin['appsscript.json']?.scopes?.includes('Google Sheets')
-  const dropVideo: Fix[] = has(doc, VIDEO) ? [] : [{ k: 'video', c: 'keep', label: 'Don’t add Create Video List' }]
-  if (video && !menuHasVideo)
-    W.push({
-      id: 'menu',
-      msg: 'The Blueprint Tools menu you chose (Code.gs) has no “Create Video List” item, so nobody could open that tool.',
-      fixes: [
-        { k: 'menu', c: 'keep', label: 'Keep this document’s menu' },
-        { k: 'menu', c: 'exp', label: 'Take the menu from the Experimental Repo' },
-        ...dropVideo,
-      ],
-    })
-  if (video && !sheets)
-    W.push({
-      id: 'perm',
-      msg: '“Create Video List” needs Google Sheets access, and the Permissions you chose (appsscript.json) do not include it.',
-      fixes: [{ k: 'perm', c: 'exp', label: 'Take Permissions from the Experimental Repo' }, ...dropVideo],
-    })
-  if (!video && menuHasVideo)
-    W.push({
-      id: 'novideo',
-      msg: 'The menu you chose lists “Create Video List”, but the tool itself would not be in this document.',
-      fixes: [
-        { k: 'video', c: 'exp', label: 'Add Create Video List from the Experimental Repo' },
-        { k: 'menu', c: 'main', label: 'Take the menu from the Main Repo' },
-      ],
-    })
+  const menuTool = tools.find((t) => t.k === 'menu')
+  const permTool = tools.find((t) => t.k === 'perm')
+  const menu = fin['Code.gs']?.menu
+  const present = (t: Tool) => t.f.some((f) => fin[f])
+  const fixesFor = (t: Tool): Fix[] => {
+    const out: Fix[] = []
+    for (const x of [menuTool, permTool, t].filter((y): y is Tool => !!y)) {
+      const short = x.k === 'menu' ? 'the menu' : x.k === 'perm' ? 'Permissions' : `“${x.n}”`
+      out.push({ k: x.k, c: 'keep', label: has(doc, x) ? (x.k === 'menu' ? 'Keep this document’s menu' : x.k === 'perm' ? 'Keep this document’s Permissions' : `Keep this document’s “${x.n}”`) : `Don’t add “${x.n}”` })
+      for (const r of REPO_KEYS) if (has(repos[r], x)) out.push({ k: x.k, c: r, label: `Take ${short} from the ${REPO_NAME[r]}` })
+    }
+    return out
+  }
+  const defs = (t: Tool) => t.f.flatMap((f) => fin[f]?.defines ?? [])
+  for (const t of tools) {
+    if (!/^t\d+$/.test(t.k) || !present(t)) continue
+    const d = defs(t)
+    if (menu && d.length && !d.some((fn) => menu.includes(fn)))
+      W.push({ id: `menu:${t.k}`, msg: `The Blueprint Tools menu you chose (Code.gs) has no “${t.n}” item, so nobody could open that tool.`, fixes: fixesFor(t) })
+  }
+  if (menu) {
+    const defined = new Set(Object.values(fin).flatMap((v) => v.defines ?? []))
+    for (const fn of menu) {
+      if (defined.has(fn)) continue
+      const owner = tools.find((t) => /^t\d+$/.test(t.k) && t.f.some((f) => REPO_KEYS.some((r) => repos[r][f]?.defines?.includes(fn))))
+      if (!owner) continue
+      W.push({ id: `nomenu:${owner.k}`, msg: `The menu you chose lists “${fin['Code.gs']?.labels?.[fn] ?? owner.n}”, but the tool itself would not be in this document.`, fixes: fixesFor(owner) })
+    }
+  }
+  const scopes = fin['appsscript.json']?.scopes
+  if (scopes) {
+    for (const t of tools) {
+      if (t.k === 'perm' || !present(t)) continue
+      const missing = [...new Set(t.f.flatMap((f) => fin[f]?.needs ?? []))].filter((n) => !scopes.includes(n))
+      if (missing.length)
+        W.push({ id: `perm:${t.k}`, msg: `“${t.n}” needs ${missing.join(' and ')} access, and the Permissions you chose (appsscript.json) do not include it.`, fixes: fixesFor(t) })
+    }
+  }
   return W
 }
 
@@ -195,7 +253,8 @@ export function warnings(doc: FileSet, repos: Repos, c: DocChoice): Warning[] {
   return warnCore(doc, repos, c).map((w) => ({
     ...w,
     fixes: w.fixes.filter((fx) => {
-      const t = TOOLS.find((x) => x.k === fx.k)!
+      const t = toolsFor(doc, repos).find((x) => x.k === fx.k)
+      if (!t) return false
       if (choiceFor(doc, repos, c, t) === fx.c) return false
       const tried: DocChoice = { doc: c.doc, t: { ...c.t, [fx.k]: fx.c } }
       return !warnCore(doc, repos, tried).some((x) => x.id === w.id)
@@ -215,7 +274,7 @@ export function shownDoc(doc: FileSet, repos: Repos, c: DocChoice): RepoKey | 'm
         return v ? v.v : '-'
       })
       .join()
-  const tools = toolsFor(doc)
+  const tools = toolsFor(doc, repos)
   const cur = Object.fromEntries(tools.map((t) => [t.k, choiceFor(doc, repos, c, t)]))
   const order: RepoKey[] = [c.doc, ...REPO_KEYS.filter((k) => k !== c.doc)]
   for (const s of order) {
@@ -240,7 +299,7 @@ export function summary(doc: FileSet, repos: Repos, c: DocChoice): string {
   let removed = 0
   let notAdded = 0
   const p = plan(doc, repos, c)
-  for (const t of toolsFor(doc)) {
+  for (const t of toolsFor(doc, repos)) {
     const ch = choiceFor(doc, repos, c, t)
     const rows = p.filter((r) => r.t === t)
     if (rows.some((r) => r.res === 'removed')) removed++
@@ -304,7 +363,7 @@ export const shortStamp = (st: string): string => (st ? st.replace(/ M[DS]T$/, '
  * person (or a safe default) chose to leave alone.
  */
 export function keptTools(doc: FileSet, repos: Repos, c: DocChoice): Tool[] {
-  return toolsFor(doc).filter(
+  return toolsFor(doc, repos).filter(
     (t) =>
       choiceFor(doc, repos, c, t) === 'keep' &&
       has(doc, t) &&
@@ -325,7 +384,7 @@ export interface Analysis {
 }
 
 export function analyse(doc: FileSet, repos: Repos, c: DocChoice): Analysis {
-  const tools = toolsFor(doc)
+  const tools = toolsFor(doc, repos)
   return {
     tools,
     lit: shownDoc(doc, repos, c),

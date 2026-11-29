@@ -31364,3 +31364,26 @@ u- **Update Timeline:** copy the Deployment Timeline in `src/components/AnalyzeD
   confirm and "I understand" for a real undo, and the current script is backed up first so an
   undo can itself be undone. Recorded in the timeline and update history.
 - Quiz Formatter tab: no undo until updates exist there.
+
+## Real connections (2026-11-29)
+
+- Google Cloud project "GAS Updater" (ID gen-lang-client-0057747186), External, Testing, test
+  users gregsnow@boisestate.edu and extrasnow75@gmail.com. Desktop OAuth client; the client ID is
+  in electron/ipc/googleConfig.ts, the secret is the repository secret
+  MAIN_VITE_GOOGLE_CLIENT_SECRET (compiled into the main process only).
+- Scopes: script.projects (read and replace scripts) and drive (browse in the app's own picker,
+  read edit access, save backups and the history in folders the person chooses). drive.file was
+  not enough for browsing and for user-chosen folders. Docs and Sheets requests use the drive scope.
+- GitHub: each run pins every repo to one commit; files read at that commit; the commit is
+  recorded in the update history. Main Repo blueprint-tools-script@master, Experimental Repo
+  blueprint-tools-script-private@main (token), Quiz Formatter Repo
+  canvas-classic-quiz-question-formatting-GAS@main.
+- Finding a document's script: the named range GAS_UPDATER_SCRIPT_ID:<id> if the template
+  records it, otherwise a script ID pasted in the document's row (saved). Every use checks the
+  script's parentId is that document.
+- Update order: only documents checked this session; safety switch (TEST COPY only, on by
+  default); parentId check; backup JSON in the script backups folder (tagged with the document
+  ID); replace; read back and compare; update history row per file.
+- Tools, menu items, permissions and "needs" are worked out from the real files (menu labels from
+  Code.gs addItem, functions defined, SpreadsheetApp etc. used, oauthScopes), not a fixed list.
+- Not yet: By design cycle (needs the live multi-semester list), Quiz Formatter updates.

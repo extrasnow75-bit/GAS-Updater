@@ -4,29 +4,33 @@ A desktop app (Windows and Mac) that pushes the latest Blueprint Tools Apps Scri
 into many Google documents at once, checks which documents are out of date, and keeps a record
 of every update.
 
-## Status: test build
+## Status: first working version (testing)
 
-This is a **test build**. It looks and behaves like the finished app, but everything in it is
-example data. It does **not** connect to Google or GitHub, and nothing you do in it changes any
-real document. Its purpose is to try the screens and the flow before the real connections are
-built.
+The app now signs in to Google and reads the real Blueprint Tools repos on GitHub. Check reads
+each document's real script, Update replaces it (after saving a backup), and Undo from backup
+puts it back. While testing, a **safety switch** (Initial setup, on by default) lets Update and
+Undo change only documents with **TEST COPY** in their name. Check works on any document.
 
-What you can try:
+Not yet connected: *By design cycle* (needs the live multi-semester list), and updates on the
+Quiz Formatter tab (the Quiz Formatter script is being rewritten).
 
-1. **Initial setup.** One item is incomplete. Choose the script backups folder with *Choose from Drive*
-   and the panel closes by itself.
-2. **Add documents.** *By design cycle → Add*, or *Choose from Drive* (tick folders and files;
-   step 2 shows what is inside the folders).
-3. **Check selected.** Watch the Check Timeline; out-of-date documents are ticked for you.
-4. **Choose where each document updates from.** *Update from: Main Repo / Experimental Repo*,
-   or open *Tools and files* and choose per tool. PSYC 3015 shows a warning with one-click fixes.
-5. **Update selected.** Try a practice run first, then untick *Practice run* for a "real" run
-   (which only changes the example data). Try *Copy results* and *Export to Google Sheet*.
+### First test, step by step
 
-## Getting the test build on Windows
+1. **Initial setup:** Sign in with Google (an account on the app's test-user list), choose the
+   **Script backups folder**, and leave the safety switch on.
+2. **Blueprint Tools tab:** *Choose blueprints from Drive* and add your TEST COPY blueprint.
+3. **Check selected.** If it says *Script not found*, open the document, choose
+   Extensions → Apps Script, copy the editor's address, paste it in the row and choose
+   *Save script ID*.
+4. Look at **Tools and files**, then **Update selected (practice)**: nothing changes.
+5. **Update for real** on the TEST COPY. Check again: it should say *Up to date*.
+6. **Undo from backup**, practice first, then for real. Check again.
+7. Open the **update history** sheet and the backup in the script backups folder.
+
+## Getting it on Windows
 
 1. Open the repo on GitHub, choose **Actions**, then the latest **Test build** run with a green tick.
-2. Under **Artifacts**, download **GAS-Updater-TEST-BUILD-Windows** (you need to be signed in to
+2. Under **Artifacts**, download **GAS-Updater-Windows** (you need to be signed in to
    GitHub). It is a .zip file holding the installer.
 3. Unzip it and double-click the `.exe`. Windows will say **"Windows protected your PC"**: choose
    **More info**, then **Run anyway**. This appears because the app is built in-house.

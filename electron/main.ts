@@ -17,6 +17,9 @@ import {
   MAX_ZOOM_LEVEL,
 } from './ipc/zoom'
 import { isAllowedExternalUrl } from './ipc/externalUrls'
+import { accountsStatus, cancelSignIn, signIn, signOut, useAccount } from './ipc/googleAuth'
+import * as W from './ipc/workspace'
+import type { FileField, SetKey, UpdateRequest } from '../src/logic/apiTypes'
 
 const IS_MAC = process.platform === 'darwin'
 
@@ -124,6 +127,68 @@ ipcMain.handle('app:copyText', (event, text: unknown) => {
   trustedWindow(event)
   if (typeof text !== 'string' || text.length > MAX_COPY_CHARS) throw new Error('That could not be copied.')
   clipboard.writeText(text)
+})
+
+// ── The app's work. Every input from the window is checked before it is used. ──────────────
+const str = (v: unknown, max = 2000): string => {
+  if (typeof v !== 'string' || v.length > max) throw new Error('Unexpected request from the window.')
+  return v
+}
+const strs = (v: unknown, maxItems = 500): string[] => {
+  if (!Array.isArray(v) || v.length > maxItems) throw new Error('Unexpected request from the window.')
+  return v.map((x) => str(x))
+}
+const setKey = (v: unknown): SetKey => {
+  if (v !== 'bp' && v !== 'qz') throw new Error('Unexpected request from the window.')
+  return v
+}
+const FIELDS: FileField[] = ['semesterList', 'backupFolder', 'history', 'blueprintTemplate', 'quizTemplate']
+const field = (v: unknown): FileField => {
+  if (!FIELDS.includes(v as FileField)) throw new Error('Unexpected request from the window.')
+  return v as FileField
+}
+
+const handle = (channel: string, fn: (...args: unknown[]) => unknown) =>
+  ipcMain.handle(channel, (event, ...args) => {
+    trustedWindow(event)
+    return fn(...args)
+  })
+
+handle('accounts:status', () => accountsStatus())
+handle('accounts:signIn', () => signIn())
+handle('accounts:cancelSignIn', () => cancelSignIn())
+handle('accounts:signOut', (email) => signOut(str(email, 320)))
+handle('accounts:use', (email) => useAccount(str(email, 320)))
+handle('settings:get', () => W.getSettings())
+handle('settings:setFile', (f, file) => {
+  const v = file as { id?: unknown; name?: unknown } | null
+  return W.setFile(field(f), v ? { id: str(v.id, 200), name: str(v.name, 500) } : null)
+})
+handle('settings:setTestCopyOnly', (on) => W.setTestCopyOnly(on === true))
+handle('settings:saveGithubToken', (t) => W.saveGithubToken(str(t, 300)))
+handle('settings:clearGithubToken', () => W.clearGithubToken())
+handle('drive:list', (account, where, id, search) => {
+  if (where !== 'folder' && where !== 'shared-with-me' && where !== 'drives') throw new Error('Unexpected request from the window.')
+  return W.driveList(str(account, 320), where, id === null ? null : str(id, 200), str(search ?? '', 200))
+})
+handle('drive:resolve', (account, lines) => W.driveResolve(str(account, 320), strs(lines, 200)))
+handle('repos:load', (set) => W.loadRepos(setKey(set)))
+handle('docs:inspect', (account, ids) => W.inspect(str(account, 320), strs(ids)))
+handle('docs:setScriptId', (docId, text) => W.setScriptId(str(docId, 200), str(text, 1000)))
+handle('run:update', (req) => {
+  const r = req as UpdateRequest
+  const choices: UpdateRequest['choices'] = {}
+  for (const [k, v] of Object.entries((r?.choices ?? {}) as Record<string, unknown>).slice(0, 300)) {
+    if (v !== 'main' && v !== 'exp' && v !== 'keep' && v !== 'remove') throw new Error('Unexpected request from the window.')
+    choices[str(k, 200)] = v
+  }
+  return W.update({ set: setKey(r?.set), docId: str(r?.docId, 200), choices, practice: r?.practice !== false, runLabel: str(r?.runLabel, 100) })
+})
+handle('run:listBackups', (docId) => W.listBackups(str(docId, 200)))
+handle('run:undo', (docId, backupId, practice, label) => W.undo(str(docId, 200), str(backupId, 200), practice !== false, str(label, 100)))
+handle('run:export', (account, title, rows) => {
+  if (!Array.isArray(rows) || rows.length > 5000) throw new Error('Unexpected request from the window.')
+  return W.exportRun(str(account, 320), str(title, 120), rows.map((r) => strs(r, 20)))
 })
 
 // No window may ever host a <webview> or open a new window inside the app.

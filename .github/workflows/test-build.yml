@@ -1,11 +1,13 @@
-# Builds a Windows installer of the TEST BUILD and keeps it as a downloadable file on the
+# Builds a Windows installer and keeps it as a downloadable file on the
 # run's page in the Actions tab. Runs on every push to a claude/ branch, or by hand from the
 # Actions tab ("Run workflow"). It does not publish a release.
 #
 # Security:
-# - No secrets are used here, and none must ever be added: anyone who can push a claude/
-#   branch can run this workflow. Real releases will get their own tag-triggered workflow
-#   behind a protected GitHub Environment.
+# - The only secret used is the Google client secret for a *desktop* sign-in client. Google
+#   treats it as not truly secret (it ships inside every installed copy), but it stays out of
+#   this public repo. It is compiled into the main process only. No other secret may be added
+#   here: anyone who can push a claude/ branch can run this workflow. Real releases will get
+#   their own tag-triggered workflow behind a protected GitHub Environment.
 # - The job's token can only read the repo.
 # - Actions are pinned to exact commits (the tag is in the comment), so a moved tag cannot
 #   change what runs.
@@ -44,12 +46,13 @@ jobs:
         # --publish never: electron-builder would otherwise try to publish from CI.
         run: npm run build -- --publish never
         env:
+          MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.MAIN_VITE_GOOGLE_CLIENT_SECRET }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
       - name: Upload installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: GAS-Updater-TEST-BUILD-Windows
+          name: GAS-Updater-Windows
           path: release/*.exe
           if-no-files-found: error
           retention-days: 30

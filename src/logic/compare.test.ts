@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { cmpCounts, normalise, plan, shownDoc, summary, warnings, TOOLS, type DocChoice } from './compare'
-import { DOCS, REPOS } from './exampleData'
-import { checkCounts, checkLines, checkSentence, checkedNote, checkedStatus, exportRows, outcomeFor, parsePasted, updateLines } from './run'
+import { cmpCounts, normalise, plan, shownDoc, summary, toolsFor, warnings, type DocChoice } from './compare'
+import { DOCS, REPOS, exampleDocs } from './exampleData'
+import { checkCounts, checkDocLines, choicesFor, exportRowsFor, noteOf, outcomeFor, parsePasted, resultLines, statusOf } from './run'
+import type { UpdateResult } from './apiTypes'
+import type { RepoKey } from './compare'
 import { permDiff } from './compare'
 
 const doc = (id: string) => DOCS.find((d) => d.id === id)!.files!
@@ -39,8 +41,8 @@ describe('warnings', () => {
   })
 
   it('flags missing permissions when Create Video List is added on its own', () => {
-    const w = warnings(doc('biol'), REPOS, { doc: 'main', t: { video: 'exp' } })
-    expect(w.map((x) => x.id)).toEqual(['menu', 'perm'])
+    const w = warnings(doc('biol'), REPOS, { doc: 'main', t: { t10: 'exp' } })
+    expect(w.map((x) => x.id)).toEqual(['menu:t10', 'perm:t10'])
     // Keeping BIOL's own menu would not help: it has no Create Video List item either.
     expect(w[0].fixes.map((f) => f.label)).not.toContain('Keep this document’s menu')
   })
@@ -48,52 +50,53 @@ describe('warnings', () => {
 
 describe('the whole-document toggle', () => {
   it('shows Mixed once tools come from different repos', () => {
-    expect(shownDoc(doc('biol'), REPOS, { doc: 'main', t: { video: 'exp' } })).toBe('mixed')
+    expect(shownDoc(doc('biol'), REPOS, { doc: 'main', t: { t10: 'exp' } })).toBe('mixed')
   })
 
   it('lights up again when every choice agrees with one repo', () => {
-    const t = Object.fromEntries(TOOLS.filter((x) => x.k !== 'time' && x.k !== 'model').map((x) => [x.k, 'exp' as const]))
+    const t = Object.fromEntries(toolsFor(doc('biol'), REPOS).filter((x) => x.k !== 't3' && x.k !== 't5').map((x) => [x.k, 'exp' as const]))
     expect(normalise(doc('biol'), REPOS, { doc: 'main', t }).doc).toBe('exp')
   })
 
   it('treats a tool that is identical in both repos as agreeing with either', () => {
-    expect(shownDoc(doc('biol'), REPOS, { doc: 'main', t: { dir: 'exp' } })).toBe('main')
+    expect(shownDoc(doc('biol'), REPOS, { doc: 'main', t: { t2: 'exp' } })).toBe('main')
   })
 })
 
-describe('check and update reports', () => {
-  const both = ['main', 'exp'] as const
-  const list = [...DOCS]
-  it('reports every document, and the counts agree everywhere', () => {
-    const L = checkLines(list, REPOS, [...both])
-    expect(L.some((l) => l.kind === 'error' && l.msg.includes('NURS 4100'))).toBe(true)
-    const c = checkCounts(list, REPOS, [...both])
-    expect(c.total).toBe(c.need + c.upToDate + c.cannot + c.skipped)
-    expect(L[L.length - 1].msg).toBe(checkSentence(c))
+describe('statuses and reports', () => {
+  const both: RepoKey[] = ['main', 'exp']
+  const docs = exampleDocs().filter((d) => d.type === 'Blueprint')
+  const get = (id: string) => docs.find((d) => d.id === id)!
+  it('gives every document one status, and the counts agree', () => {
+    const c = checkCounts(docs, REPOS, both)
+    expect(c.total).toBe(c.need + c.upToDate + c.cannot)
+    expect(statusOf(get('nurs'), REPOS, both)).toBe('perm')
+    expect(statusOf(get('hist'), REPOS, both)).toBe('none')
+    expect(checkDocLines(get('nurs'), REPOS, both).some((l) => l.kind === 'error')).toBe(true)
   })
   it('measures "up to date" against the Main Repo, or the Experimental Repo when only it is compared', () => {
-    const psyc = DOCS.find((d) => d.id === 'psyc')!
-    expect(checkedStatus(psyc, REPOS, [...both])).toBe('out')
-    expect(checkedNote(psyc, REPOS, [...both])).toContain('Matches the Experimental Repo exactly')
-    expect(checkedStatus(psyc, REPOS, ['exp'])).toBe('ok')
+    expect(statusOf(get('psyc'), REPOS, both)).toBe('out')
+    expect(noteOf(get('psyc'), REPOS, both)).toContain('Matches the Experimental Repo exactly')
+    expect(statusOf(get('psyc'), REPOS, ['exp'])).toBe('ok')
   })
-  it('skips a document with an unfixed warning and fails one without edit access', () => {
-    expect(outcomeFor(DOCS.find((d) => d.id === 'psyc')!, REPOS).result).toBe('blocked')
-    const nurs = outcomeFor(DOCS.find((d) => d.id === 'nurs')!, REPOS)
-    expect(nurs.result).toBe('error')
-    expect(nurs.message).toContain('Details for support:')
+  it('skips a document with an unfixed warning and one that cannot be edited', () => {
+    expect(outcomeFor(get('psyc'), REPOS).result).toBe('blocked')
+    expect(outcomeFor(get('nurs'), REPOS).result).toBe('error')
+    expect(outcomeFor(get('hist'), REPOS).result).toBe('skipped')
   })
-  it('uses the Main Repo for a document nobody has chosen for yet', () => {
-    expect(outcomeFor(DOCS.find((d) => d.id === 'biol')!, REPOS).result).toBe('done')
+  it('sends the main process one choice per file', () => {
+    const o = outcomeFor(get('biol'), REPOS)
+    expect(o.result).toBe('done')
+    const ch = choicesFor(o.rows)
+    expect(ch['Code2.gs']).toBe('main')
+    expect(ch['Code10.gs']).toBeUndefined()
   })
-  it('lists one line and one export row per file, under the document’s own account', () => {
-    const biol = DOCS.find((d) => d.id === 'biol')!
-    const psyc = { ...DOCS.find((d) => d.id === 'psyc')!, account: 'EX' as const, files: biol.files }
-    const os = new Map([biol, psyc].map((d) => [d.id, outcomeFor(d, REPOS)]))
-    const L = updateLines([biol], os, false)
-    expect(L.filter((l) => l.ts === '' && /^[✓·]/.test(l.msg))).toHaveLength(os.get('biol')!.rows.length)
-    const rows = exportRows([biol, psyc], os, false)
-    expect(rows.filter((r) => r[1] === 'extrasnow75@gmail.com')).toHaveLength(os.get('psyc')!.rows.length)
+  it('reports each file of an update and one export row per file', () => {
+    const r: UpdateResult = { result: 'done', verified: true, backup: { id: 'b', name: 'BIOL backup', url: '' }, rows: [{ f: 'Code2.gs', res: 'updated', src: 'main', stamp: '2026-09-25 14:25 MDT' }, { f: 'Code3.gs', res: 'unchanged', src: 'main', stamp: '' }] }
+    const L = resultLines('BIOL', r, false)
+    expect(L.filter((l) => l.ts === '' && /^[✓·]/.test(l.msg))).toHaveLength(2)
+    expect(L[L.length - 1].msg).toContain('read back and checked')
+    expect(exportRowsFor('2026-11-29 10:00', get('biol'), r.rows, false, 'BIOL backup')).toHaveLength(2)
   })
 })
 
@@ -111,15 +114,26 @@ describe('permissions', () => {
   })
 })
 
-import { undoChanges } from './run'
+import { scopeNames, parseStamp, facts, fingerprint } from './scriptFiles'
 
-describe('undo from backup', () => {
-  it('lists only the files that would change, and says how', () => {
-    const cur = DOCS.find((d) => d.id === 'biol')!.files!
-    const after = plan(cur, REPOS, main)
-    const updated = Object.fromEntries(after.map((r) => [r.f, (r.src === 'main' ? REPOS.main : cur)[r.f] ?? cur[r.f]]))
-    const changes = undoChanges(updated, cur)
-    expect(changes.map((c) => `${c.f}:${c.what}`).sort()).toEqual(['Code2.gs:back', 'Code8.gs:back', 'Code9.gs:removed', 'Sidebar8.html:back', 'Sidebar9.html:removed'])
-    expect(undoChanges(cur, cur)).toEqual([])
+describe('reading real script files', () => {
+  it('reads the "Last updated" stamp near the top', () => {
+    expect(parseStamp('/**\n * Last updated on 2026-09-12 at 21:14 MDT\n */')).toBe('2026-09-12 21:14 MDT')
+    expect(parseStamp('<!-- Blueprint Tools — Sidebar.html | Last updated on 2026-09-07 at 9:28 MDT -->')).toBe('2026-09-07 09:28 MDT')
+    expect(parseStamp('no stamp')).toBe('')
+  })
+  it('ignores line-ending and trailing-space differences when comparing content', () => {
+    expect(fingerprint('a\r\nb  \n\n')).toBe(fingerprint('a\nb\n'))
+    expect(fingerprint('a\nb')).not.toBe(fingerprint('a\nc'))
+  })
+  it('finds the menu, the functions and what the code needs, ignoring comments', () => {
+    const f = facts({ name: 'Code.gs', type: 'SERVER_JS', source: "function onOpen(){ ui.createMenu('X')\n.addItem('Time Estimator', 'showTime')\n// .addItem('Old', 'oldFn')\n} function showTime(){ SpreadsheetApp.create('x') }" })
+    expect(f.menu).toEqual(['showTime'])
+    expect(f.labels).toEqual({ showTime: 'Time Estimator' })
+    expect(f.defines).toEqual(['onOpen', 'showTime'])
+    expect(f.needs).toEqual(['Google Sheets'])
+  })
+  it('names the permissions in plain words', () => {
+    expect(scopeNames(JSON.stringify({ oauthScopes: ['https://www.googleapis.com/auth/documents', 'https://www.googleapis.com/auth/spreadsheets'] }))).toEqual(['Edit this document', 'Google Sheets'])
   })
 })

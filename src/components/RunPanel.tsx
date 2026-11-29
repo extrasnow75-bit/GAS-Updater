@@ -7,7 +7,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, XCircle, FileSpreadsheet, Loader2, AlertTriangle } from 'lucide-react'
 import { EXPORT_HEADERS, type Line } from '../logic/run'
 import { FOCUS_RING, OpenLink } from './ui'
-import { HISTORY_URL } from '../logic/exampleData'
 
 export interface RunSummary {
   headline: string
@@ -25,13 +24,17 @@ export interface RunSummary {
   onUndo?: () => void
   /** Practice undo: offers the real undo as the main next step. */
   onUndoForReal?: () => void
+  /** Adds a tab with the rows to the update history sheet; returns the sheet's address. */
+  onExport?: (rows: string[][]) => Promise<string>
+  historyUrl?: string
 }
 
 const COLOUR = { success: 'text-green-400', error: 'text-red-400', warning: 'text-amber-400', info: 'text-gray-300' }
 
 export function RunPanel({ title, summary, lines, onClear }: { title: string; summary: RunSummary; lines: Line[]; onClear(): void }) {
   const [note, setNote] = useState('')
-  const [preview, setPreview] = useState(false)
+  const [exported, setExported] = useState('')
+  const [exporting, setExporting] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   // Keep the newest line in view inside the timeline box only (never scroll the whole page).
   useEffect(() => {
@@ -51,10 +54,21 @@ export function RunPanel({ title, summary, lines, onClear }: { title: string; su
   const exportBtn = (
     <button
       type="button"
-      onClick={() => {
-        setPreview(true)
-        setNote('Test build: nothing was exported. The table below shows what would go into a new tab of the update history sheet.')
+      onClick={async () => {
+        if (!summary.onExport || exporting) return
+        setExporting(true)
+        setNote('Exporting…')
+        try {
+          const url = await summary.onExport(rows)
+          setExported(url)
+          setNote('Exported: a new tab was added to the update history sheet.')
+        } catch (e) {
+          setNote(`Not exported. ${String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']*':\s*(Error:\s*)?/, '')}`)
+        } finally {
+          setExporting(false)
+        }
       }}
+      aria-disabled={!summary.onExport || exporting}
       className={`flex-1 min-w-[10rem] inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-black text-sm ${summary.practice ? 'border-2 border-[#0033a0] text-[#0033a0] hover:bg-blue-50' : 'bg-[#0033a0] text-white hover:bg-[#002d8f]'} ${FOCUS_RING}`}
     >
       <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
@@ -89,7 +103,7 @@ export function RunPanel({ title, summary, lines, onClear }: { title: string; su
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600">
           <span>{summary.elapsed}</span>
-          {summary.done && summary.exportRows && !summary.practice && <OpenLink url={HISTORY_URL} className="ml-auto text-sm">Open the update history</OpenLink>}
+          {summary.done && summary.exportRows && !summary.practice && summary.historyUrl && <OpenLink url={summary.historyUrl} className="ml-auto text-sm">Open the update history</OpenLink>}
         </div>
 
         {summary.done && summary.wrong.length > 0 && (
@@ -135,6 +149,7 @@ export function RunPanel({ title, summary, lines, onClear }: { title: string; su
           </div>
         )}
         <p role="status" className="text-xs text-[#0a2a6b] mt-2 empty:hidden">{note}</p>
+        {exported && <OpenLink url={exported} className="text-xs">Open the update history sheet</OpenLink>}
       </div>
 
       <div className="rounded-2xl overflow-hidden border border-gray-700 shadow-lg">
@@ -165,32 +180,6 @@ export function RunPanel({ title, summary, lines, onClear }: { title: string; su
         </div>
       </div>
 
-      {preview && rows.length > 0 && (
-        <div className="bg-white rounded-2xl border-2 border-dashed border-gray-300 p-4">
-          <h3 className="text-[11px] font-black uppercase tracking-wider text-gray-600">Test build: what the exported sheet would contain</h3>
-          <p className="text-[13px] text-gray-700 mt-1 mb-2.5">One row per file per blueprint ({rows.length} rows for this run).</p>
-          <div className="overflow-x-auto rounded-lg border border-gray-300" tabIndex={0} aria-label="Export preview">
-            <table className="text-[11.5px] border-collapse min-w-[900px]">
-              <thead>
-                <tr>
-                  {EXPORT_HEADERS.map((h) => (
-                    <th key={h} scope="col" className="bg-[#dbe7fb] text-[#0a2a6b] font-black text-left px-2 py-1.5 border-b border-gray-300 whitespace-nowrap">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={i}>
-                    {r.map((c, j) => (
-                      <td key={j} className={`px-2 py-1 border-t border-gray-200 whitespace-nowrap ${j === 7 ? (c.startsWith('Failed') ? 'text-red-700 font-bold' : c === 'Unchanged' ? 'text-gray-600' : 'text-green-800 font-bold') : ''}`}>{c}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
     </section>
   )
 }
