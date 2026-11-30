@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, XCircle, FileSpreadsheet, Loader2, AlertTriangle } from 'lucide-react'
 import { EXPORT_HEADERS, type Line } from '../logic/run'
 import { FOCUS_RING, OpenLink } from './ui'
+import { splitDetails } from './ErrorText'
 
 export interface RunSummary {
   headline: string
@@ -114,7 +115,7 @@ export function RunPanel({ title, summary, lines, onClear, idPrefix = 'run' }: {
               <div key={w.cause} className="space-y-1">
                 <p className="text-sm font-bold text-gray-900">{w.cause}</p>
                 <p className="text-sm text-gray-700">{w.fix}</p>
-                <p className="text-xs text-gray-600">{w.docs.join(', ')}</p>
+                {w.docs.length > 0 && <p className="text-xs text-gray-600">{w.docs.join(', ')}</p>}
               </div>
             ))}
           </div>
@@ -171,11 +172,11 @@ export function RunPanel({ title, summary, lines, onClear, idPrefix = 'run' }: {
             </button>
           </div>
         </div>
-        <div ref={box} className="bg-[#0d0d1a] p-4 h-72 overflow-y-auto font-mono text-xs space-y-1 select-text" tabIndex={0} role="log" aria-label={`${title} timeline`}>
+        <div ref={box} className="bg-[#0d0d1a] p-4 h-72 overflow-y-auto text-[13px] leading-relaxed space-y-1.5 select-text" tabIndex={0} role="log" aria-label={`${title} timeline`}>
           {lines.map((l, i) => (
             <div key={i} className="flex gap-2">
               <span className={`flex-shrink-0 ${l.ts ? 'text-gray-400' : 'invisible'}`} aria-hidden={!l.ts}>[{l.ts || '0:00:00 AM'}]</span>
-              <span className={`${COLOUR[l.kind]} whitespace-pre-wrap ${l.ts ? '' : 'pl-4'}`}>{l.msg}</span>
+              <span className={`${COLOUR[l.kind]} whitespace-pre-wrap ${l.ts ? '' : 'pl-4'}`}>{splitDetails(l.msg).plain}</span>
             </div>
           ))}
         </div>

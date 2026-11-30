@@ -38,13 +38,13 @@ async function gh(url: string, token: string | null, accept = 'application/vnd.g
 
 export async function loadRepo(ref: RepoRef, token: string | null): Promise<RepoSnapshot> {
   const name = `${ref.owner}/${ref.repo}`
-  if (ref.private && !token) throw new Error(`${name} is private, so it needs a GitHub token. Save a fine-grained, read-only token for it in Initial setup.`)
+  if (ref.private && !token) throw new Error(`${name} is private, so the app needs a GitHub token to read it. Open Initial setup and save a token under GitHub token.`)
   const commit = await gh(`${API}/repos/${ref.owner}/${ref.repo}/commits/${encodeURIComponent(ref.branch)}`, token)
-  if (!commit.ok) throw new Error(githubMessage(name, 'finding the latest version', commit.status, await commit.text().catch(() => '')))
+  if (!commit.ok) throw new Error(githubMessage(name, 'finding the latest version', commit.status, await commit.text().catch(() => ''), !!token))
   const sha = ((await commit.json()) as { sha: string }).sha
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(githubMessage(name, 'finding the latest version', 200, 'Unexpected commit id'))
   const tree = await gh(`${API}/repos/${ref.owner}/${ref.repo}/git/trees/${sha}`, token)
-  if (!tree.ok) throw new Error(githubMessage(name, 'listing the files', tree.status, await tree.text().catch(() => '')))
+  if (!tree.ok) throw new Error(githubMessage(name, 'listing the files', tree.status, await tree.text().catch(() => ''), !!token))
   const entries = ((await tree.json()) as { tree: { path: string; type: string; size?: number }[] }).tree
   const wanted = entries.filter((e) => e.type === 'blob' && isScriptFileName(e.path))
   const files: ScriptFile[] = []
@@ -53,7 +53,7 @@ export async function loadRepo(ref: RepoRef, token: string | null): Promise<Repo
     const res = ref.private
       ? await gh(`${API}/repos/${ref.owner}/${ref.repo}/contents/${encodeURIComponent(e.path)}?ref=${sha}`, token, 'application/vnd.github.raw')
       : await gh(`${RAW}/${ref.owner}/${ref.repo}/${sha}/${encodeURIComponent(e.path)}`, null, '*/*')
-    if (!res.ok) throw new Error(githubMessage(name, `reading ${e.path}`, res.status, await res.text().catch(() => '')))
+    if (!res.ok) throw new Error(githubMessage(name, `reading ${e.path}`, res.status, await res.text().catch(() => ''), !!token))
     files.push({ name: e.path, type: fromRepoName(e.path).type, source: await res.text() })
   }
   if (!files.length) throw new Error(githubMessage(name, 'listing the files', 200, 'No script files found at the top of the repo'))

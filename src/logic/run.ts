@@ -103,7 +103,7 @@ export const clock = (d = new Date()) => d.toLocaleTimeString('en-US', { hour: '
 export function checkDocLines(d: Doc, repos: Repos, compared: RepoKey[], ts = clock()): Line[] {
   const st = statusOf(d, repos, compared)
   if (st === 'error') return [{ ts, msg: `✗ "${d.name}" could not be checked`, kind: 'error' }, { ts: '', msg: d.message ?? '', kind: 'warning' }]
-  if (st === 'none') return [{ ts, msg: `✗ "${d.name}": its script was not found`, kind: 'error' }, { ts: '', msg: d.message ?? 'In the document choose Extensions → Apps Script, copy the address from the browser’s address bar, and paste it in its row.', kind: 'warning' }]
+  if (st === 'none') return [{ ts, msg: `✗ "${d.name}": its script was not found`, kind: 'error' }, { ts: '', msg: 'To fix it: open the document, choose Extensions → Apps Script, and copy the address from the browser’s address bar. Then find this document in the list below, paste the address into the box in its row, and click Save.', kind: 'warning' }]
   if (st === 'perm') return [{ ts, msg: `✗ "${d.name}": you can view it but not edit it`, kind: 'error' }, { ts: '', msg: 'Ask the document’s owner for edit access, then run Check again.', kind: 'warning' }]
   if (st === 'ok') return [{ ts, msg: `✓ "${d.name}" ${noteOf(d, repos, compared).replace(/^M/, 'm')}`, kind: 'success' }]
   const behind = compared.filter((r) => cmpCounts(d.files!, repos[r]).length).map((r) => `the ${REPO_NAME[r]} (${cmpCounts(d.files!, repos[r]).join(', ')})`)

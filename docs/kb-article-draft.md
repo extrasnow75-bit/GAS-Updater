@@ -271,7 +271,7 @@ Every document in the app has an **Open** link that opens it in your web browser
 | "Not changed: this update would give the script new permissions" | Tick the permissions box in the confirm window if you meant it. |
 | "The update may not have finished" | Run Check on that document. The backup was saved first, so **Undo from backup** is available if needed. |
 | An amber warning under a document | Choose one of the buttons in the warning. The document is skipped until you do. |
-| The Experimental Repo is **Not loaded**, or the token is rejected | Create a new fine-grained, read-only token for the Experimental Repo and save it in **Initial setup**. Tokens expire. |
+| "The GitHub token saved in Initial setup cannot open…" or "…no longer works" | The token was made without access to the Experimental Repo, or it has expired. On GitHub, make a new fine-grained token: under **Repository access** choose **Only select repositories** and pick blueprint-tools-script-private; under **Permissions** set **Contents** to **Read-only**. In **Initial setup**, choose **Remove** next to the saved token, paste the new one, and run **Check** again. |
 | "Your Google sign-in has expired", about once a week | Expected while the app is in Google's testing mode. Sign in again from **Initial setup**. |
 | Google sign-in fails saying the app is not verified, with no **Advanced** link | Your account is not on the test-user list. Contact Greg Snow. |
 | "Google signed you in, but not every permission … was allowed" | Sign out of that account in **Initial setup**, sign in again, and leave every box ticked on Google's screen. |

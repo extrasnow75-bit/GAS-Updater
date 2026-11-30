@@ -5,6 +5,7 @@ import { Modal } from './Modal'
 import { ActionButton, FOCUS_RING } from './ui'
 import { REPO_KEYS, REPO_NAME, keptTools, type DocChoice, type Repos } from '../logic/compare'
 import type { Doc, UpdateOutcome } from '../logic/run'
+import { splitDetails } from './ErrorText'
 
 export function ConfirmDialog({
   docs,
@@ -89,13 +90,13 @@ export function ConfirmDialog({
                   {lines.map((l, i) => <p key={i}>{l}</p>)}
                   {o.result === 'blocked' && (
                     <p>
-                      Skipped until you choose: {o.message}{' '}
+                      Skipped until you choose: {splitDetails(o.message ?? '').plain}{' '}
                       <button type="button" onClick={() => onGoTo(d.id)} className={`font-bold text-blue-700 underline rounded ${FOCUS_RING}`}>
                         Go to {d.name}
                       </button>
                     </p>
                   )}
-                  {o.result === 'skipped' && <p>{o.message}</p>}
+                  {o.result === 'skipped' && <p>{splitDetails(o.message ?? '').plain}</p>}
                   {o.result === 'nochange' && <p>The choices made leave this document as it is.</p>}
                   {o.result === 'error' && <p>You can view this document but not edit it.</p>}
                 </div>

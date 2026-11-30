@@ -66,13 +66,19 @@ export function googleApiMessage(service: string, doing: string, status: number,
   return `Something went wrong while ${doing}. Please try again. ${ASK_SUPPORT}${tail}`
 }
 
-export function githubMessage(repo: string, doing: string, status: number, body = ''): string {
-  const tail = details(`GitHub ${status} ${repo}. ${body}`)
-  if (status === 401) return `GitHub did not accept the token saved in Initial setup. Create a new fine-grained, read-only token for ${repo} and save it there.${tail}`
-  if (status === 404) return `GitHub could not find ${repo}, or the saved token cannot see it. Check the repo name, and for a private repo check that the token was made for it.${tail}`
-  if (status === 403 && /rate limit/i.test(body)) return `GitHub is limiting how often the app can ask for files. Wait a few minutes and try again, or save a GitHub token in Initial setup, which raises the limit.${tail}`
-  if (status === 403) return `GitHub would not allow the app to read ${repo} while ${doing}. Check the token saved in Initial setup.${tail}`
-  return `Something went wrong while ${doing} from GitHub. Please try again. ${ASK_SUPPORT}${tail}`
+/** The steps for a token that works, written once so every GitHub message gives the same ones. */
+export function tokenSteps(repo: string): string {
+  return `On GitHub, make a new fine-grained token: under “Repository access” choose “Only select repositories” and pick ${repo}, and under “Permissions” set “Contents” to “Read-only”. Then open Initial setup, choose Remove next to the saved token, paste the new one, and run Check again.`
+}
+
+export function githubMessage(repo: string, doing: string, status: number, body = '', hasToken = false): string {
+  const tail = details(`GitHub ${status} ${repo} while ${doing}. ${body}`)
+  if (status === 401) return `The GitHub token saved in Initial setup no longer works. It may have expired or been deleted. ${tokenSteps(repo)}${tail}`
+  if (status === 404 && hasToken) return `The GitHub token saved in Initial setup cannot open ${repo}. This usually means the token was made without access to that repo. ${tokenSteps(repo)}${tail}`
+  if (status === 404) return `GitHub could not find ${repo}. If it is a private repo, save a GitHub token for it in Initial setup. Otherwise the repo may have been renamed or deleted: contact ${SUPPORT_CONTACT}.${tail}`
+  if (status === 403 && /rate limit/i.test(body)) return `GitHub is limiting how often the app can ask for files. Wait a few minutes and run Check again.${tail}`
+  if (status === 403) return `GitHub would not let the saved token read ${repo}. ${tokenSteps(repo)}${tail}`
+  return `Something went wrong while ${doing} from GitHub. Run Check again. ${ASK_SUPPORT}${tail}`
 }
 
 /** Only Google's "invalid_grant" means the saved sign-in is really over; other errors keep it. */

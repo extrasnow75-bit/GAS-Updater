@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Folder, FileText, FileSpreadsheet, Presentation, ListChecks, ChevronRight, Search, X, Loader2, File } from 'lucide-react'
 import { Modal } from './Modal'
 import { ActionButton, FOCUS_RING, OpenLink, Pill, Segmented } from './ui'
-import { cleanErrorMessage } from './ErrorText'
+import { cleanErrorMessage, ErrorText } from './ErrorText'
 import type { DriveItem, DriveKind } from '../logic/apiTypes'
 
 export interface PickerRequest {
@@ -234,7 +234,7 @@ export function DrivePicker({
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Loading…
                 </p>
               )}
-              {!loading && error && <p className="px-3 py-3 text-red-800">{error}</p>}
+              {!loading && error && <p className="px-3 py-3 text-red-800"><ErrorText message={error} /></p>}
               {!loading && !error && items.length === 0 && <p className="px-3 py-3 text-gray-600">{search ? 'Nothing here matches your search.' : 'This folder is empty.'}</p>}
               {!loading &&
                 !error &&
@@ -303,7 +303,7 @@ export function DrivePicker({
                 ? 'Ticked: Google Docs whose names look like a quiz. Untick anything you don’t want.'
                 : 'Ticked: Google Docs whose names look like a blueprint. Quizzes are listed but not ticked: they go on the Quiz Formatter tab.'}
             </p>
-            {error && <p className="text-[12.5px] text-red-800 mt-1">{error}</p>}
+            {error && <p className="text-[12.5px] text-red-800 mt-1"><ErrorText message={error} /></p>}
           </div>
           <div className="p-3">
             <div className="rounded-xl border-2 border-gray-200 overflow-hidden text-[13px] max-h-[380px] overflow-y-auto">

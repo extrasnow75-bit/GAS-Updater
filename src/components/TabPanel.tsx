@@ -11,7 +11,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { UndoDialog, type UndoItem } from './UndoDialog'
 import { ScriptsCard, type RepoRow } from './ScriptsCard'
 import { ActionButton, FOCUS_RING, OpenLink, Pill } from './ui'
-import { ErrorText, ErrorDetails, cleanErrorMessage } from './ErrorText'
+import { ErrorText, ErrorDetails, cleanErrorMessage, splitDetails } from './ErrorText'
 import { DEFAULT_CHOICE, REPO_KEYS, REPO_NAME, type DocChoice, type RepoKey, type Repos } from '../logic/compare'
 import {
   checkCounts,
@@ -323,8 +323,9 @@ export function TabPanel({
         progress,
         elapsed,
         wrong: [
+          ...(done ? (reposRes?.errors ?? []).map((e) => ({ cause: `The ${REPO_NAME[e.key]} could not be loaded, so documents were not compared with it.`, fix: splitDetails(e.message).plain, docs: [] as string[] })) : []),
           ...(counts.perm.length ? [{ cause: 'You can view these documents but not edit them.', fix: 'Ask the owner for edit access, or switch to the account that has it, then run Check again.', docs: counts.perm }] : []),
-          ...(counts.none.length ? [{ cause: 'Their script was not found.', fix: 'In each document choose Extensions → Apps Script, copy the address from the browser’s address bar, and paste it in that document’s row below.', docs: counts.none }] : []),
+          ...(counts.none.length ? [{ cause: 'Their script was not found.', fix: 'In each document choose Extensions → Apps Script, copy the address from the browser’s address bar, and paste it into the box in that document’s row below, then click Save.', docs: counts.none }] : []),
           ...(counts.error.length ? [{ cause: 'Something went wrong reading them.', fix: 'See the message in each row below.', docs: counts.error }] : []),
         ],
       }
