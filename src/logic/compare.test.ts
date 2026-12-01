@@ -143,3 +143,15 @@ describe('reading real script files', () => {
     expect(scopeNames(JSON.stringify({ oauthScopes: ['https://www.googleapis.com/auth/documents', 'https://www.googleapis.com/auth/spreadsheets'] }))).toEqual(['Edit this document', 'Google Sheets'])
   })
 })
+
+describe('a document whose script is new and empty', () => {
+  it('gets every tool from the chosen repo, and its starter Code.gs replaced', () => {
+    const starter = { 'Code.gs': { ...Object.values(doc('biol'))[0], v: 'function myFunction() {\n  \n}\n', s: '', defines: ['myFunction'], menu: undefined } }
+    for (const repo of ['main', 'exp'] as const) {
+      const p = plan(starter as never, REPOS, { doc: repo, t: {} })
+      const want = Object.keys(REPOS[repo])
+      expect(p.filter((r) => r.res === 'added').map((r) => r.f).sort()).toEqual(want.filter((f) => f !== 'Code.gs').sort())
+      expect(p.find((r) => r.f === 'Code.gs')!.res).toBe('updated')
+    }
+  })
+})

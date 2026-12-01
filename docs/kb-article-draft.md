@@ -165,6 +165,8 @@ The app finds a document's script in one of two ways: the document has recorded 
 
 > In the document choose **Extensions → Apps Script**. When the editor opens, copy the address from the browser's address bar (it contains **/projects/**). Paste it into the box in that document's row and click **Save**.
 
+**A document with no script yet** (for example, a blueprint that never had Blueprint Tools) works the same way. Choosing **Extensions → Apps Script** creates an empty script, which is fine. Paste its address, click **Save**, and run **Check**. The update then adds every tool from the repo you choose.
+
 The app checks that the script really belongs to that document before using it, and remembers it from then on.
 
 ## **Choose where each document updates from**

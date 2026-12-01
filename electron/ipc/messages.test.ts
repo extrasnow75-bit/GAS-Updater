@@ -22,11 +22,10 @@ describe('sign-in and support text', () => {
 })
 
 import { githubMessage } from './googleMessages'
-import { splitDetails } from '../../src/components/ErrorText'
 describe('githubMessage', () => {
   it('blames the token, with steps, when a saved token gets a 404', () => {
     const m = githubMessage('o/private', 'finding the latest version', 404, '{"message":"Not Found"}', true)
-    const { plain, details } = splitDetails(m)
+    const [plain, details] = m.split('Details for support:')
     expect(plain).toMatch(/token saved in Initial setup cannot open o\/private/)
     expect(plain).toMatch(/Only select repositories/)
     expect(plain).not.toMatch(/Not Found|404/)

@@ -154,7 +154,7 @@ export function setScriptId(docId: string, text: string): void {
   updateSettings({ scriptIds: { ...(readSettings().scriptIds ?? {}), [docId]: id } })
 }
 
-export const NOT_FOUND = 'Its script was not found. In the document choose Extensions → Apps Script, copy the address from the browser’s address bar, paste it into the box below, and click Save.'
+export const NOT_FOUND = 'The app could not find a script in this document. Open the document and choose Extensions → Apps Script. (If the document has no script yet, this creates an empty one, which is fine: the update fills it in.) Copy the address from the browser’s address bar, paste it into the box below, and click Save.'
 
 async function findScript(account: string, doc: G.DriveFile): Promise<{ scriptId: string } | { message: string; error?: boolean }> {
   const pasted = readSettings().scriptIds?.[doc.id]

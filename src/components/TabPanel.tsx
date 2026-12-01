@@ -325,7 +325,7 @@ export function TabPanel({
         wrong: [
           ...(done ? (reposRes?.errors ?? []).map((e) => ({ cause: `The ${REPO_NAME[e.key]} could not be loaded, so documents were not compared with it.`, fix: splitDetails(e.message).plain, docs: [] as string[] })) : []),
           ...(counts.perm.length ? [{ cause: 'You can view these documents but not edit them.', fix: 'Ask the owner for edit access, or switch to the account that has it, then run Check again.', docs: counts.perm }] : []),
-          ...(counts.none.length ? [{ cause: 'Their script was not found.', fix: 'In each document choose Extensions → Apps Script, copy the address from the browser’s address bar, and paste it into the box in that document’s row below, then click Save.', docs: counts.none }] : []),
+          ...(counts.none.length ? [{ cause: 'Their script was not found.', fix: 'In each document choose Extensions → Apps Script. If a document has no script yet, this creates an empty one, which is fine: the update fills it in. Copy the address from the browser’s address bar, paste it into the box in that document’s row below, and click Save.', docs: counts.none }] : []),
           ...(counts.error.length ? [{ cause: 'Something went wrong reading them.', fix: 'See the message in each row below.', docs: counts.error }] : []),
         ],
       }
